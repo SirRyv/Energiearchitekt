@@ -134,8 +134,6 @@ def fetch_solar(session):
         "azim": SOLAR_AZIM,
         "format": "json",
         "local_time": "true",
-        "metadata": "false",
-        "raw": "false",
     }
     print("  -> Rufe Solar-Daten ab ...")
     r = session.get(url, params=params, timeout=120)
@@ -158,8 +156,6 @@ def fetch_wind(session):
         "turbine": WIND_TURBINE_MODEL,
         "format": "json",
         "local_time": "true",
-        "metadata": "false",
-        "raw": "false",
     }
     print("  -> Rufe Wind-Daten ab ...")
     r = session.get(url, params=params, timeout=120)
