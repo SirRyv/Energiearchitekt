@@ -1,0 +1,11 @@
+# Renewables.ninja API token - NEVER commit this
+ninja_token.txt
+
+# Raw data dump from the fetch script (optional, regenerable)
+ninja_data.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
