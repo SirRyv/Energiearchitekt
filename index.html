@@ -138,6 +138,7 @@
                             <span>0 Panels (0 €)</span>
                             <span>Max. 25 (7.500 €)</span>
                         </div>
+                        <p class="text-[10px] text-amber-300/80 bg-amber-950/30 rounded px-2 py-1" id="hint-solar">1 Panel liefert heute 0.0 kWh</p>
                     </div>
 
                     <!-- 2. WIND -->
@@ -153,6 +154,7 @@
                             <span>0 Turbinen (0 €)</span>
                             <span>Max. 4 (8.000 €)</span>
                         </div>
+                        <p class="text-[10px] text-sky-300/80 bg-sky-950/30 rounded px-2 py-1" id="hint-wind">1 Turbine liefert heute 0.0 kWh</p>
                     </div>
 
                     <!-- 3. WASSERKRAFT -->
@@ -295,32 +297,33 @@
         const COST_WATER_WHEEL = 3500;    // € für Wasserrad
         const COST_BATTERY_KWH = 300;     // € pro kWh Speicherkapazität
 
-        const SOL_PANEL_PEAK = 0.4;       // kW Spitzenleistung pro Panel
-        const WIND_TURBINE_PEAK = 1.2;    // kW Spitzenleistung pro Turbine
         const WATER_WHEEL_POWER = 0.3;    // kW Dauerlast Wasserrad
 
-        // 24-Stunden Verbrauchsprofil des Beispiel-Haushalts (Summe: ~12.2 kWh)
-        const HOURLY_CONSUMPTION = [
-            0.3, 0.3, 0.3, 0.3, 0.4, 0.8, // Nacht/Frühmorgens
-            1.2, 1.5, 0.8, 0.6, 0.5, 0.5, // Vormittags/Mittagsspitze
-            0.6, 0.5, 0.5, 0.6, 0.8, 1.4, // Nachmittags
-            1.8, 1.6, 1.2, 0.8, 0.5, 0.4  // Abendspitze/Nachtruhe
-        ];
+        // === Realistische Haushalts-Verbrauchskurven (kWh pro Stunde) ===
+        // Quelle: Schlemminger et al. 2022, "Dataset on electrical single-family
+        // house and heat pump load profiles in Germany", Scientific Data 9:56
+        // (WPuQ, CC BY 4.0). Haushalt ohne Wärmepumpe, ~2.829 kWh/Jahr.
+        // Form nach Abb. 7: Nachtabsenkung, Abendspitze; pro Jahreszeit skaliert.
+        const CONSUMPTION_BY_SCENARIO = {
+            sommer: [0.138, 0.122, 0.114, 0.114, 0.122, 0.162, 0.244, 0.325, 0.341, 0.308, 0.284, 0.276, 0.284, 0.268, 0.26, 0.276, 0.325, 0.39, 0.446, 0.487, 0.471, 0.39, 0.276, 0.179],
+            herbst: [0.157, 0.14, 0.132, 0.132, 0.14, 0.198, 0.314, 0.413, 0.397, 0.347, 0.314, 0.306, 0.314, 0.297, 0.297, 0.347, 0.43, 0.545, 0.595, 0.578, 0.512, 0.413, 0.281, 0.198],
+            winter: [0.185, 0.168, 0.16, 0.151, 0.168, 0.235, 0.37, 0.487, 0.462, 0.403, 0.37, 0.353, 0.361, 0.353, 0.37, 0.437, 0.555, 0.672, 0.706, 0.655, 0.571, 0.454, 0.319, 0.235],
+        };
 
-        // Wetterprofile der 3 Missionen (Normierte Produktionsfaktoren 0.0 - 1.0)
-        const SCENARIOS = {
-            sommer: {
-                solar: [0, 0, 0, 0, 0, 0.05, 0.2, 0.5, 0.75, 0.9, 1.0, 1.0, 0.95, 0.85, 0.65, 0.4, 0.15, 0.02, 0, 0, 0, 0, 0, 0],
-                wind:  [0.1, 0.1, 0.05, 0.05, 0.1, 0.15, 0.2, 0.2, 0.15, 0.1, 0.1, 0.15, 0.2, 0.2, 0.1, 0.05, 0.05, 0.1, 0.1, 0.15, 0.2, 0.2, 0.1, 0.1]
-            },
-            herbst: {
-                solar: [0, 0, 0, 0, 0, 0, 0.02, 0.1, 0.2, 0.3, 0.35, 0.35, 0.3, 0.25, 0.15, 0.05, 0.01, 0, 0, 0, 0, 0, 0, 0],
-                wind:  [0.6, 0.7, 0.8, 0.9, 0.95, 0.85, 0.7, 0.6, 0.65, 0.75, 0.8, 0.7, 0.6, 0.65, 0.8, 0.9, 0.95, 0.85, 0.75, 0.65, 0.6, 0.55, 0.6, 0.65]
-            },
-            winter: {
-                solar: [0, 0, 0, 0, 0, 0, 0, 0.02, 0.05, 0.1, 0.15, 0.15, 0.12, 0.08, 0.03, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                wind:  [0.15, 0.1, 0.1, 0.05, 0.05, 0.1, 0.1, 0.15, 0.1, 0.05, 0.05, 0.1, 0.1, 0.12, 0.15, 0.1, 0.08, 0.05, 0.1, 0.15, 0.15, 0.1, 0.08, 0.1]
-            }
+        // === Echte Stunden-Daten (Renewables.ninja, Bensheim) ===
+        // Standort lat=49.68, lon=8.62 | Jahr 2019
+        // Solar: 0.4 kWp/Panel, 35° Süd, 14% Verlust
+        // Wind:  Vestas V27 225, 1.2 kW, 20 m Nabenhöhe
+        // Werte = kWh pro Einheit und Stunde (reale Messdaten!)
+        const SOLAR_KWH_PER_PANEL = {
+            sommer: [0, 0, 0, 0, 0, 0, 0.012, 0.04, 0.1, 0.157, 0.208, 0.243, 0.262, 0.253, 0.262, 0.224, 0.176, 0.142, 0.087, 0.034, 0.01, 0, 0, 0],
+            herbst: [0, 0, 0, 0, 0, 0, 0, 0, 0.026, 0.083, 0.174, 0.214, 0.239, 0.227, 0.188, 0.09, 0.013, 0, 0, 0, 0, 0, 0, 0],
+            winter: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.005, 0.027, 0.037, 0.029, 0.023, 0.015, 0.004, 0, 0, 0, 0, 0, 0, 0, 0],
+        };
+        const WIND_KWH_PER_TURBINE = {
+            sommer: [0.049, 0.043, 0.037, 0.033, 0.03, 0.026, 0.025, 0.02, 0.019, 0.02, 0.021, 0.019, 0.017, 0.017, 0.019, 0.019, 0.019, 0.021, 0.026, 0.036, 0.051, 0.09, 0.13, 0.149],
+            herbst: [0.032, 0.029, 0.027, 0.024, 0.022, 0.019, 0.017, 0.016, 0.015, 0.016, 0.028, 0.038, 0.04, 0.042, 0.046, 0.051, 0.043, 0.047, 0.055, 0.055, 0.053, 0.052, 0.052, 0.053],
+            winter: [0.126, 0.139, 0.148, 0.185, 0.364, 0.556, 0.697, 0.71, 0.605, 0.468, 0.385, 0.322, 0.266, 0.228, 0.204, 0.177, 0.158, 0.149, 0.144, 0.144, 0.144, 0.144, 0.122, 0.095],
         };
 
         // --- 2. Chart.js Initialisierung ---
@@ -335,7 +338,7 @@
                     datasets: [
                         {
                             label: 'Verbrauch (kW)',
-                            data: [...HOURLY_CONSUMPTION],
+                            data: [...CONSUMPTION_BY_SCENARIO.sommer],
                             borderColor: '#ef4444',
                             borderWidth: 2,
                             borderDash: [5, 5],
@@ -411,11 +414,23 @@
             const batteryCap = parseInt(document.getElementById('input-battery').value);
             const activeScenarioKey = document.getElementById('scenario-select').value;
 
-            // Labels updaten
-            document.getElementById('label-solar').innerText = `${solarCount} Panel${solarCount !== 1 ? 's' : ''}`;
-            document.getElementById('label-wind').innerText = `${windCount} Turbine${windCount !== 1 ? 's' : ''}`;
-            document.getElementById('label-water').innerText = waterActive ? 'Aktiv (0.3 kW)' : 'Inaktiv';
+            // Realer Tagesertrag EINER Einheit an diesem Wetter-Tag (kWh)
+            const solarDayPerPanel = SOLAR_KWH_PER_PANEL[activeScenarioKey].reduce((a, b) => a + b, 0);
+            const windDayPerTurbine = WIND_KWH_PER_TURBINE[activeScenarioKey].reduce((a, b) => a + b, 0);
+
+            // Labels updaten - zeigen jetzt den ECHTEN Ertrag pro Einheit
+            document.getElementById('label-solar').innerText =
+                `${solarCount} Panel${solarCount !== 1 ? 's' : ''} · ${(solarDayPerPanel * solarCount).toFixed(1)} kWh/Tag`;
+            document.getElementById('label-wind').innerText =
+                `${windCount} Turbine${windCount !== 1 ? 's' : ''} · ${(windDayPerTurbine * windCount).toFixed(1)} kWh/Tag`;
+            document.getElementById('label-water').innerText = waterActive ? `Aktiv · ${(WATER_WHEEL_POWER * 24).toFixed(1)} kWh/Tag` : 'Inaktiv';
             document.getElementById('label-battery').innerText = batteryCap > 0 ? `${batteryCap} kWh` : 'Inaktiv';
+
+            // Schüler-Hinweis: Was liefert EINE Einheit bei diesem Wetter?
+            document.getElementById('hint-solar').innerText =
+                `1 Panel liefert heute ${solarDayPerPanel.toFixed(2)} kWh (reale Bensheim-Daten)`;
+            document.getElementById('hint-wind').innerText =
+                `1 Turbine liefert heute ${windDayPerTurbine.toFixed(2)} kWh (reale Bensheim-Daten)`;
 
             // Kostenberechnung
             let totalCosts = (solarCount * COST_SOLAR_PANEL) +
@@ -444,17 +459,21 @@
             let totalCoveredConsumption = 0;
             let totalWastedEnergy = 0;
 
-            const selectedScenario = SCENARIOS[activeScenarioKey];
+            // Echte Stunden-Daten für das gewählte Szenario (kWh pro Einheit)
+            const solarProfile = SOLAR_KWH_PER_PANEL[activeScenarioKey];
+            const windProfile = WIND_KWH_PER_TURBINE[activeScenarioKey];
+            const consProfile = CONSUMPTION_BY_SCENARIO[activeScenarioKey];
 
             for (let h = 0; h < 24; h++) {
-                let solarPower = selectedScenario.solar[h] * solarCount * SOL_PANEL_PEAK;
-                let windPower = selectedScenario.wind[h] * windCount * WIND_TURBINE_PEAK;
+                // Reale kWh: Ertrag pro Einheit und Stunde × Anzahl der Einheiten
+                let solarPower = solarProfile[h] * solarCount;
+                let windPower = windProfile[h] * windCount;
                 let waterPower = waterActive ? WATER_WHEEL_POWER : 0;
                 
                 let hourGen = solarPower + windPower + waterPower;
                 generationProfile.push(hourGen);
 
-                let hourCons = HOURLY_CONSUMPTION[h];
+                let hourCons = consProfile[h];
                 totalConsumption += hourCons;
 
                 if (hourGen >= hourCons) {
@@ -497,7 +516,7 @@
             // Visualisierung im Live-Energiefluss Diagramm (für Echtzeit-Stunde 12:00 Mittag als Demonstration)
             let demoHour = 12;
             let demoGen = generationProfile[demoHour];
-            let demoCons = HOURLY_CONSUMPTION[demoHour];
+            let demoCons = consProfile[demoHour];
             let demoNet = demoGen - demoCons;
 
             document.getElementById('flow-gen-val').innerText = `${demoGen.toFixed(1)} kW`;
@@ -563,9 +582,13 @@
             generateCoachAdvice(autarkyQuote, totalCosts, solarCount, windCount, waterActive, batteryCap, activeScenarioKey);
 
             // Chart-Werte aktualisieren
+            chartInstance.data.datasets[0].data = [...consProfile];      // Verbrauch (szenario-abhängig)
             chartInstance.data.datasets[1].data = generationProfile;
             chartInstance.data.datasets[2].data = batteryStateProfile;
             chartInstance.options.scales.y_battery.max = Math.max(10, batteryCap);
+            // Linke Achse dynamisch skalieren, damit hohe Erzeugung nicht abgeschnitten wird
+            let peakPower = Math.max(2, ...generationProfile, ...consProfile);
+            chartInstance.options.scales.y.max = Math.ceil(peakPower);
             chartInstance.update();
         }
 
