@@ -133,6 +133,9 @@ def fetch_solar(session):
         "tilt": SOLAR_TILT,
         "azim": SOLAR_AZIM,
         "format": "json",
+        "local_time": "true",
+        "metadata": "false",
+        "raw": "false",
     }
     print("  -> Rufe Solar-Daten ab ...")
     r = session.get(url, params=params, timeout=120)
@@ -154,6 +157,9 @@ def fetch_wind(session):
         "height": WIND_HEIGHT_M,
         "turbine": WIND_TURBINE_MODEL,
         "format": "json",
+        "local_time": "true",
+        "metadata": "false",
+        "raw": "false",
     }
     print("  -> Rufe Wind-Daten ab ...")
     r = session.get(url, params=params, timeout=120)
@@ -173,15 +179,70 @@ def _check(resp, label):
 
 
 def _to_hourly_kwh(payload, col):
-    """ninja liefert 'data' als dict Zeitstempel -> Zeile.
+    """ninja liefert 'data' als dict. Je nach API-Version ist der Schlüssel
+    entweder ein Zeitstring ('2019-06-21 12:00') ODER ein Unix-Millisekunden-
+    Zeitstempel ('1561118400000'). Außerdem steht die echte Ortszeit oft im
+    Feld 'local_time' der Zeile. Diese Funktion kommt mit allen Varianten klar.
+
     Der Wert 'electricity' ist die mittlere Leistung in kW über die Stunde,
-    was bei 1-Stunden-Schritten zahlenmäßig den kWh dieser Stunde entspricht."""
-    data = payload.get("data", {})
+    was bei 1-Stunden-Schritten zahlenmäßig den kWh dieser Stunde entspricht.
+    Rückgabe: dict  'YYYY-MM-DD HH:MM' -> kWh."""
+    import datetime as _dt
+
+    # Je nach Einstellung steckt die Zeitreihe unter 'data' oder direkt im
+    # Wurzel-Objekt (wenn metadata=false). Beides abfangen.
+    data = payload.get("data")
+    if not data:
+        # Fallback: das Wurzel-Objekt selbst als Zeitreihe behandeln,
+        # aber bekannte Nicht-Daten-Schlüssel ausfiltern.
+        skip = {"metadata", "data"}
+        candidate = {k: v for k, v in payload.items() if k not in skip}
+        # nur verwenden, wenn die Werte wie Zeilen aussehen (dict oder Zahl)
+        if candidate and all(isinstance(v, (dict, int, float)) for v in candidate.values()):
+            data = candidate
+        else:
+            data = {}
     out = {}
+
+    # --- Diagnose: ein Beispiel zeigen, falls etwas nicht passt ---
+    sample_keys = list(data.keys())[:2]
+    if sample_keys:
+        print(f"     (Diagnose: Beispiel-Schlüssel = {sample_keys}, "
+              f"Beispiel-Zeile = {data[sample_keys[0]]})")
+    else:
+        print("     (Diagnose: 'data' ist leer! Rohantwort-Schlüssel: "
+              f"{list(payload.keys())})")
+
     for ts, row in data.items():
-        # Zeitstempel sehen z.B. so aus: "2019-06-21 12:00"
-        key = ts[:16]
-        out[key] = float(row.get(col, 0.0))
+        # 1) Zeitstempel bestimmen - bevorzugt 'local_time' aus der Zeile
+        tstr = None
+        if isinstance(row, dict) and row.get("local_time"):
+            tstr = str(row["local_time"])
+        else:
+            tstr = str(ts)
+
+        # 2) In 'YYYY-MM-DD HH:MM' umwandeln
+        key = None
+        # a) reiner Zahlen-Zeitstempel (Unix ms oder s)?
+        digits = tstr.replace(".", "")
+        if digits.isdigit():
+            num = int(digits)
+            if num > 10_000_000_000:   # Millisekunden
+                num = num // 1000
+            key = _dt.datetime.utcfromtimestamp(num).strftime("%Y-%m-%d %H:%M")
+        else:
+            # b) ISO-ähnlicher String: '2019-06-21T12:00:00+0100' o. '2019-06-21 12:00'
+            t = tstr.replace("T", " ")
+            key = t[:16]  # 'YYYY-MM-DD HH:MM'
+
+        # 3) Messwert holen
+        if isinstance(row, dict):
+            val = float(row.get(col, 0.0))
+        else:
+            val = float(row)   # manche Varianten liefern direkt die Zahl
+
+        if key:
+            out[key] = val
     return out
 
 
