@@ -233,6 +233,7 @@
                             <span>600 € / kWh</span>
                             <span>Max. 15 kWh (9.000 €)</span>
                         </div>
+                        <p class="text-[10px] text-emerald-300/80 bg-emerald-950/30 rounded px-2 py-1">Der Akku startet nicht leer: Er behält seinen Ladestand über Nacht und von Tag zu Tag (realistischer Dauerbetrieb).</p>
                     </div>
                 </div>
             </section>
@@ -467,7 +468,8 @@
 
         // --- Hilfsfunktion: simuliert EINEN repräsentativen Tag ---
         // Gibt Profile + Kennzahlen zurück. withHeatPump addiert die WP-Last.
-        function simulateDay(scenarioKey, solarCount, windCount, waterActive, batteryCap, withHeatPump) {
+        // batteryStart = Akkustand zu Tagesbeginn (kWh). Standard 0.
+        function simulateDay(scenarioKey, solarCount, windCount, waterActive, batteryCap, withHeatPump, batteryStart) {
             const solarProfile = SOLAR_KWH_PER_PANEL[scenarioKey];
             const windProfile = WIND_KWH_PER_TURBINE[scenarioKey];
             const hhProfile = CONSUMPTION_BY_SCENARIO[scenarioKey];
@@ -476,7 +478,8 @@
             let generationProfile = [];
             let consumptionProfile = [];
             let batteryStateProfile = [];
-            let batteryCharge = 0;
+            // Akku startet mit dem übergebenen Füllstand (begrenzt auf Kapazität)
+            let batteryCharge = Math.min(batteryStart || 0, batteryCap);
             let totalConsumption = 0, totalCovered = 0, totalWasted = 0;
             let gridBuy = 0, feedIn = 0;
 
@@ -518,7 +521,25 @@
 
             let autarky = totalConsumption > 0 ? Math.round((totalCovered / totalConsumption) * 100) : 0;
             return { generationProfile, consumptionProfile, batteryStateProfile,
-                     totalConsumption, totalCovered, totalWasted, gridBuy, feedIn, autarky };
+                     totalConsumption, totalCovered, totalWasted, gridBuy, feedIn, autarky,
+                     batteryEnd: batteryCharge };
+        }
+
+        // --- Hilfsfunktion: eingeschwungener Akkustand für einen EINZELNEN Wetter-Tag ---
+        // Wiederholt denselben Tag, bis sich der Start-Füllstand nicht mehr ändert
+        // (realistisch: der Akku ist morgens nicht leer, sondern im Dauerbetrieb).
+        function steadyStateDay(scenarioKey, solarCount, windCount, waterActive, batteryCap, withHeatPump) {
+            let start = batteryCap * 0.5;   // plausibler Startwert: halb voll
+            if (batteryCap === 0) {
+                return simulateDay(scenarioKey, solarCount, windCount, waterActive, 0, withHeatPump, 0);
+            }
+            let result;
+            for (let i = 0; i < 12; i++) {
+                result = simulateDay(scenarioKey, solarCount, windCount, waterActive, batteryCap, withHeatPump, start);
+                if (Math.abs(result.batteryEnd - start) < 0.001) break;  // konvergiert
+                start = result.batteryEnd;
+            }
+            return result;
         }
 
         // --- Hilfsfunktion: System-Investitionskosten ---
@@ -585,8 +606,8 @@
                 document.getElementById('cost-budget').className = "text-[10px] text-slate-500";
             }
 
-            // --- Anzeige-Tag simulieren (für Diagramm, Fluss, Autarkie-Anzeige) ---
-            const day = simulateDay(displayScenario, solarCount, windCount, waterActive, batteryCap, withHeatPump);
+            // --- Anzeige-Tag simulieren (eingeschwungen: Akku startet nicht leer) ---
+            const day = steadyStateDay(displayScenario, solarCount, windCount, waterActive, batteryCap, withHeatPump);
             let generationProfile = day.generationProfile;
             let consProfile = day.consumptionProfile;
             let batteryStateProfile = day.batteryStateProfile;
@@ -596,15 +617,36 @@
             // --- Jahres-Ökonomie (nur Mission 4) ---
             let yearAutarky = autarkyQuote;
             if (isYearMode) {
-                let yearGridBuy = 0, yearFeedIn = 0, yearCovered = 0, yearConsumption = 0;
+                // Chronologische Tagesfolge über das Jahr (Blöcke je Jahreszeit).
+                // Der Akku wird von Tag zu Tag weitergetragen (realistisch).
+                const seq = [];
                 for (const sk of ['sommer', 'herbst', 'winter']) {
-                    const r = simulateDay(sk, solarCount, windCount, waterActive, batteryCap, withHeatPump);
-                    const days = JAHR_TAGE[sk];
-                    yearGridBuy += r.gridBuy * days;
-                    yearFeedIn += r.feedIn * days;
-                    yearCovered += r.totalCovered * days;
-                    yearConsumption += r.totalConsumption * days;
+                    for (let d = 0; d < JAHR_TAGE[sk]; d++) seq.push(sk);
                 }
+
+                // Hilfsfunktion: ein Jahr durchlaufen, Akku weitertragen.
+                function runYear(startCharge) {
+                    let charge = startCharge;
+                    let gridBuy = 0, feedIn = 0, covered = 0, consumption = 0;
+                    for (const sk of seq) {
+                        const r = simulateDay(sk, solarCount, windCount, waterActive, batteryCap, withHeatPump, charge);
+                        charge = r.batteryEnd;
+                        gridBuy += r.gridBuy;
+                        feedIn += r.feedIn;
+                        covered += r.totalCovered;
+                        consumption += r.totalConsumption;
+                    }
+                    return { gridBuy, feedIn, covered, consumption, endCharge: charge };
+                }
+
+                // 1. Aufwärm-Jahr (damit der Akku eingeschwungen ist), dann Messjahr
+                let warm = runYear(batteryCap * 0.5);
+                let year = runYear(warm.endCharge);
+
+                let yearGridBuy = year.gridBuy;
+                let yearFeedIn = year.feedIn;
+                let yearCovered = year.covered;
+                let yearConsumption = year.consumption;
                 yearAutarky = yearConsumption > 0 ? Math.round((yearCovered / yearConsumption) * 100) : 0;
 
                 let annualGridCost = yearGridBuy * STROMPREIS;
