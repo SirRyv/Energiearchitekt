@@ -188,39 +188,24 @@
                     <div class="space-y-2">
                         <div class="flex justify-between items-center">
                             <span class="text-sm font-semibold flex items-center gap-2">
-                                <i class="fa-solid fa-wind text-sky-400 text-lg"></i> Klein-Windkraftanlagen
+                                <i class="fa-solid fa-wind text-sky-400 text-lg"></i> Klein-Windkraftanlage
                             </span>
-                            <span class="text-xs text-sky-400 font-bold bg-sky-950/50 border border-sky-500/20 px-2 py-0.5 rounded" id="label-wind">0 Turbinen</span>
-                        </div>
-                        <input type="range" id="input-wind" min="0" max="4" value="0" oninput="updateSimulation()" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-sky-400">
-                        <div class="flex justify-between text-[10px] text-slate-500">
-                            <span>4.000 € / Turbine</span>
-                            <span>Max. 4 (16.000 €)</span>
-                        </div>
-                        <p class="text-[10px] text-sky-300/80 bg-sky-950/30 rounded px-2 py-1" id="hint-wind">1 Turbine liefert heute 0.0 kWh</p>
-                    </div>
-
-                    <!-- 3. WASSERKRAFT -->
-                    <div class="space-y-2">
-                        <div class="flex justify-between items-center">
-                            <span class="text-sm font-semibold flex items-center gap-2">
-                                <i class="fa-solid fa-water text-cyan-400 text-lg"></i> Wasserrad (Grundlast)
-                            </span>
-                            <span class="text-xs text-cyan-400 font-bold bg-cyan-950/50 border border-cyan-500/20 px-2 py-0.5 rounded" id="label-water">Inaktiv</span>
+                            <span class="text-xs text-sky-400 font-bold bg-sky-950/50 border border-sky-500/20 px-2 py-0.5 rounded" id="label-wind">Inaktiv</span>
                         </div>
                         <div class="flex items-center gap-4 bg-slate-900/40 p-3 rounded-xl border border-slate-700/30">
                             <div class="flex-grow">
-                                <p class="text-xs text-slate-300">Konstante Energiegewinnung durch den anliegenden Gebirgsbach.</p>
-                                <span class="text-[10px] text-slate-500 block mt-1">Einmalige Baukosten: 9.000 € | Leistung: 0.3 kW permanent (7,2 kWh/Tag)</span>
+                                <p class="text-xs text-slate-300">Eine kleine Windturbine am Haus (Vestas V27, 1,2 kW).</p>
+                                <span class="text-[10px] text-slate-500 block mt-1">Einmalige Baukosten: 4.000 €</span>
+                                <span class="text-[10px] text-sky-300/80 block mt-1" id="hint-wind">Liefert heute 0.0 kWh</span>
                             </div>
                             <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" id="input-water" onchange="updateSimulation()" class="sr-only peer">
-                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:width-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                                <input type="checkbox" id="input-wind" onchange="updateSimulation()" class="sr-only peer">
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:width-5 after:transition-all peer-checked:bg-sky-500"></div>
                             </label>
                         </div>
                     </div>
 
-                    <!-- 4. SPEICHER -->
+                    <!-- 3. SPEICHER -->
                     <div class="space-y-2">
                         <div class="flex justify-between items-center">
                             <span class="text-sm font-semibold flex items-center gap-2">
@@ -339,10 +324,7 @@
         // Realistische, optimistische (günstige) Anschaffungskosten
         const COST_SOLAR_PANEL = 1000;    // € pro Solar-Panel (0,4 kWp installiert)
         const COST_WIND_TURBINE = 4000;   // € pro Klein-Windrad
-        const COST_WATER_WHEEL = 9000;    // € für Wasserrad
         const COST_BATTERY_KWH = 600;     // € pro kWh Speicherkapazität
-
-        const WATER_WHEEL_POWER = 0.3;    // kW Dauerlast Wasserrad
 
         // --- Wirtschaftliche Parameter für den Jahres-Planer (Mission 4) ---
         const STROMPREIS = 0.40;          // € pro kWh Netzbezug (DE 2025 ~40 ct)
@@ -469,7 +451,7 @@
         // --- Hilfsfunktion: simuliert EINEN repräsentativen Tag ---
         // Gibt Profile + Kennzahlen zurück. withHeatPump addiert die WP-Last.
         // batteryStart = Akkustand zu Tagesbeginn (kWh). Standard 0.
-        function simulateDay(scenarioKey, solarCount, windCount, waterActive, batteryCap, withHeatPump, batteryStart) {
+        function simulateDay(scenarioKey, solarCount, windCount, batteryCap, withHeatPump, batteryStart) {
             const solarProfile = SOLAR_KWH_PER_PANEL[scenarioKey];
             const windProfile = WIND_KWH_PER_TURBINE[scenarioKey];
             const hhProfile = CONSUMPTION_BY_SCENARIO[scenarioKey];
@@ -485,8 +467,7 @@
 
             for (let h = 0; h < 24; h++) {
                 let gen = solarProfile[h] * solarCount
-                        + windProfile[h] * windCount
-                        + (waterActive ? WATER_WHEEL_POWER : 0);
+                        + windProfile[h] * windCount;
                 let cons = hhProfile[h] + (withHeatPump ? hpProfile[h] : 0);
                 generationProfile.push(gen);
                 consumptionProfile.push(cons);
@@ -525,28 +506,10 @@
                      batteryEnd: batteryCharge };
         }
 
-        // --- Hilfsfunktion: eingeschwungener Akkustand für einen EINZELNEN Wetter-Tag ---
-        // Wiederholt denselben Tag, bis sich der Start-Füllstand nicht mehr ändert
-        // (realistisch: der Akku ist morgens nicht leer, sondern im Dauerbetrieb).
-        function steadyStateDay(scenarioKey, solarCount, windCount, waterActive, batteryCap, withHeatPump) {
-            let start = batteryCap * 0.5;   // plausibler Startwert: halb voll
-            if (batteryCap === 0) {
-                return simulateDay(scenarioKey, solarCount, windCount, waterActive, 0, withHeatPump, 0);
-            }
-            let result;
-            for (let i = 0; i < 12; i++) {
-                result = simulateDay(scenarioKey, solarCount, windCount, waterActive, batteryCap, withHeatPump, start);
-                if (Math.abs(result.batteryEnd - start) < 0.001) break;  // konvergiert
-                start = result.batteryEnd;
-            }
-            return result;
-        }
-
         // --- Hilfsfunktion: System-Investitionskosten ---
-        function systemCost(solarCount, windCount, waterActive, batteryCap) {
+        function systemCost(solarCount, windCount, batteryCap) {
             return solarCount * COST_SOLAR_PANEL
                  + windCount * COST_WIND_TURBINE
-                 + (waterActive ? COST_WATER_WHEEL : 0)
                  + batteryCap * COST_BATTERY_KWH;
         }
 
@@ -554,8 +517,7 @@
         function updateSimulation() {
             // Werte aus den Sliders & Inputs holen
             const solarCount = parseInt(document.getElementById('input-solar').value);
-            const windCount = parseInt(document.getElementById('input-wind').value);
-            const waterActive = document.getElementById('input-water').checked;
+            const windCount = document.getElementById('input-wind').checked ? 1 : 0;
             const batteryCap = parseInt(document.getElementById('input-battery').value);
             const activeScenarioKey = document.getElementById('scenario-select').value;
             const isYearMode = (activeScenarioKey === 'jahr');
@@ -575,9 +537,9 @@
             // Labels updaten - zeigen jetzt den ECHTEN Ertrag pro Einheit
             document.getElementById('label-solar').innerText =
                 `${solarCount} Panel${solarCount !== 1 ? 's' : ''} · ${(solarDayPerPanel * solarCount).toFixed(1)} kWh/Tag`;
-            document.getElementById('label-wind').innerText =
-                `${windCount} Turbine${windCount !== 1 ? 's' : ''} · ${(windDayPerTurbine * windCount).toFixed(1)} kWh/Tag`;
-            document.getElementById('label-water').innerText = waterActive ? `Aktiv · ${(WATER_WHEEL_POWER * 24).toFixed(1)} kWh/Tag` : 'Inaktiv';
+            document.getElementById('label-wind').innerText = windCount > 0
+                ? `Aktiv · ${(windDayPerTurbine * windCount).toFixed(1)} kWh/Tag`
+                : 'Inaktiv';
             document.getElementById('label-battery').innerText = batteryCap > 0 ? `${batteryCap} kWh` : 'Inaktiv';
 
             // Schüler-Hinweis: Was liefert EINE Einheit an diesem Tag?
@@ -585,10 +547,10 @@
             document.getElementById('hint-solar').innerText =
                 `1 Panel liefert am ${hintTag} ${solarDayPerPanel.toFixed(2)} kWh (reale Bensheim-Daten)`;
             document.getElementById('hint-wind').innerText =
-                `1 Turbine liefert am ${hintTag} ${windDayPerTurbine.toFixed(2)} kWh (reale Bensheim-Daten)`;
+                `Liefert am ${hintTag} ${windDayPerTurbine.toFixed(2)} kWh (reale Bensheim-Daten)`;
 
             // Investitionskosten
-            let totalCosts = systemCost(solarCount, windCount, waterActive, batteryCap);
+            let totalCosts = systemCost(solarCount, windCount, batteryCap);
             document.getElementById('score-cost').innerText = `${totalCosts.toLocaleString('de-DE')} €`;
 
             if (isYearMode) {
@@ -606,8 +568,10 @@
                 document.getElementById('cost-budget').className = "text-[10px] text-slate-500";
             }
 
-            // --- Anzeige-Tag simulieren (eingeschwungen: Akku startet nicht leer) ---
-            const day = steadyStateDay(displayScenario, solarCount, windCount, waterActive, batteryCap, withHeatPump);
+            // --- Anzeige-Tag simulieren ---
+            // Tutorials 1-3: Akku startet leer. Jahres-Planer: Akku im Dauerbetrieb (halb voll).
+            const dayStartCharge = isYearMode ? batteryCap * 0.5 : 0;
+            const day = simulateDay(displayScenario, solarCount, windCount, batteryCap, withHeatPump, dayStartCharge);
             let generationProfile = day.generationProfile;
             let consProfile = day.consumptionProfile;
             let batteryStateProfile = day.batteryStateProfile;
@@ -629,7 +593,7 @@
                     let charge = startCharge;
                     let gridBuy = 0, feedIn = 0, covered = 0, consumption = 0;
                     for (const sk of seq) {
-                        const r = simulateDay(sk, solarCount, windCount, waterActive, batteryCap, withHeatPump, charge);
+                        const r = simulateDay(sk, solarCount, windCount, batteryCap, withHeatPump, charge);
                         charge = r.batteryEnd;
                         gridBuy += r.gridBuy;
                         feedIn += r.feedIn;
@@ -657,7 +621,7 @@
                 // Baseline: gleicher Verbrauch, aber keine Anlage
                 let baseGridBuy = 0;
                 for (const sk of ['sommer', 'herbst', 'winter']) {
-                    const r = simulateDay(sk, 0, 0, false, 0, withHeatPump);
+                    const r = simulateDay(sk, 0, 0, 0, withHeatPump, 0);
                     baseGridBuy += r.gridBuy * JAHR_TAGE[sk];
                 }
                 let baseTotal20 = BETRACHTUNG_JAHRE * baseGridBuy * STROMPREIS;
@@ -750,7 +714,7 @@
             }
 
             // Didaktisches Ratschlag-System (Klima-Coach)
-            generateCoachAdvice(yearAutarky, totalCosts, solarCount, windCount, waterActive, batteryCap, activeScenarioKey);
+            generateCoachAdvice(yearAutarky, totalCosts, solarCount, windCount, batteryCap, activeScenarioKey);
 
             // Chart-Werte aktualisieren
             chartInstance.data.datasets[0].data = [...consProfile];      // Verbrauch (szenario-abhängig)
@@ -764,7 +728,7 @@
         }
 
         // --- 4. Didaktische Feedback-Generierung ---
-        function generateCoachAdvice(autarky, cost, solar, wind, water, battery, scenario) {
+        function generateCoachAdvice(autarky, cost, solar, wind, battery, scenario) {
             const coachTextEl = document.getElementById('coach-text');
             const coachTitleEl = document.getElementById('coach-title');
             const coachIconEl = document.getElementById('coach-icon');
@@ -773,7 +737,7 @@
             if (scenario === 'jahr') {
                 coachTitleEl.innerText = "Investitions-Coach:";
                 coachIconEl.innerHTML = '<i class="fa-solid fa-chart-pie text-indigo-400"></i>';
-                if (solar === 0 && wind === 0 && !water) {
+                if (solar === 0 && wind === 0) {
                     coachTextEl.innerText = "Willkommen im Jahres-Planer! Hier zählt nicht 100% Autarkie, sondern die cleverste Investition. Ziel: möglichst niedrige Gesamtkosten über 20 Jahre. Baue etwas und beobachte die 20-Jahres-Bilanz!";
                 } else if (battery === 0 && solar >= 3) {
                     coachTextEl.innerText = "Tipp: Ein Akku speichert deinen Solarstrom für den Abend. Jede selbst genutzte kWh spart 0,40 € Netzkauf – statt nur 0,08 € Einspeisung. Ein kleiner Akku lohnt sich oft!";
@@ -808,23 +772,23 @@
                 } else if (battery === 0) {
                     coachTextEl.innerText = "Gute Erzeugung am Tag! Aber schau auf das Diagramm: Sobald die Sonne untergeht (nach 19:00 Uhr), bricht deine Erzeugung weg. Du benötigst jetzt einen Batteriespeicher für die Nacht.";
                 } else {
-                    coachTextEl.innerText = "Du bist nah dran! Erhöhe die Akkukapazität oder füge ein kleines Windrad hinzu, um auch nachts die restlichen Prozentpunkte Autarkie zu decken.";
+                    coachTextEl.innerText = "Du bist nah dran! Erhöhe die Akkukapazität oder schalte die Windturbine dazu, um auch nachts die restlichen Prozentpunkte Autarkie zu decken.";
                 }
             } else if (scenario === 'herbst') {
-                if (wind < 2) {
-                    coachTextEl.innerText = "Im Herbststurm ist es bewölkt, aber es weht mächtiger Wind! Solarpanels bringen hier kaum etwas. Setze primär auf Windturbinen!";
+                if (wind === 0) {
+                    coachTextEl.innerText = "Im Herbststurm ist es bewölkt, aber es weht mächtiger Wind! Solarpanels bringen hier wenig. Schalte die Windturbine ein!";
                 } else if (battery === 0) {
-                    coachTextEl.innerText = "Deine Windturbinen produzieren viel Strom, aber unregelmäßig. Ein Akku hilft dir, Windflauten am Tag auszugleichen.";
+                    coachTextEl.innerText = "Deine Windturbine produziert viel Strom, aber unregelmäßig. Ein Akku hilft dir, Windflauten am Tag auszugleichen.";
                 } else {
-                    coachTextEl.innerText = "Prüfe, ob du die teuren Windkraftanlagen durch die permanente Grundlast eines Wasserrads unterstützen kannst, um Kosten zu sparen.";
+                    coachTextEl.innerText = "Gute Kombination! Ergänze ein paar Solarpanels für die Tagesstunden und vergrößere bei Bedarf den Akku.";
                 }
             } else if (scenario === 'winter') {
-                if (!water) {
-                    coachTextEl.innerText = "Die gefürchtete Dunkelflaute: Fast kein Wind und kaum Sonne. Das ist die schwerste Mission! Schalte unbedingt das Wasserrad am Bach an – es liefert dir eine konstante, wetterunabhängige Grundlast!";
-                } else if (battery < 8) {
-                    coachTextEl.innerText = "Sehr gut, das Wasserrad arbeitet fleißig. Jetzt benötigst du einen ordentlich großen Akku, um den unregelmäßigen Wind- und Solarstrom für die Verbrauchsspitzen am Abend zwischenzuspeichern.";
+                if (wind === 0) {
+                    coachTextEl.innerText = "Die gefürchtete Dunkelflaute: kaum Sonne! Aber an diesem Wintertag weht kräftiger Wind. Schalte unbedingt die Windturbine ein – sie ist hier deine wichtigste Quelle.";
+                } else if (battery < 5) {
+                    coachTextEl.innerText = "Gut, die Windturbine liefert kräftig. Jetzt brauchst du einen ordentlichen Akku, um den Windstrom für die Verbrauchsspitzen am Abend zwischenzuspeichern.";
                 } else {
-                    coachTextEl.innerText = "Kombiniere alle drei Erzeugungsformen clever miteinander, um die 100% ohne Budgetüberschreitung zu knacken.";
+                    coachTextEl.innerText = "Kombiniere Wind, etwas Solar und einen großen Akku clever, um die restlichen Prozente ohne Budgetüberschreitung zu knacken.";
                 }
             }
         }
@@ -837,8 +801,7 @@
 
         function resetSliders() {
             document.getElementById('input-solar').value = 0;
-            document.getElementById('input-wind').value = 0;
-            document.getElementById('input-water').checked = false;
+            document.getElementById('input-wind').checked = false;
             document.getElementById('input-battery').value = 0;
             updateSimulation();
         }
