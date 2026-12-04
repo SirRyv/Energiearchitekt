@@ -7,7 +7,13 @@ in index.html aus.
 Standort: Bensheim (bei Darmstadt)
 Erzeugt:  - kWh pro Solar-Panel (0,4 kWp) und Stunde
           - kWh pro Klein-Windturbine und Stunde
-für je einen repräsentativen Sommer-, Herbst- und Wintertag.
+
+Das Skript holt ein ganzes Jahr und schlägt je Mission die 5 am besten
+passenden Tage vor:
+  - Sommer: Tage mit VIEL Solar
+  - Herbst: Tage mit VIEL Wind (Herbststurm)
+  - Winter: Tage mit WENIG Solar UND WENIG Wind (echte Dunkelflaute)
+Du wählst dann pro Mission einen Tag aus.
 
 ------------------------------------------------------------------------
 VORAUSSETZUNGEN
@@ -75,14 +81,6 @@ SOLAR_SYSTEM_LOSS = 0.14      # 14 % Systemverluste
 WIND_CAPACITY_KW = 1.2        # Nennleistung der Turbine (kW) -> Skalierung
 WIND_HEIGHT_M = 20            # Nabenhöhe in Metern (klein)
 WIND_TURBINE_MODEL = "Vestas V27 225"  # Modell aus der ninja-Turbinenliste
-
-# --- Die drei repräsentativen Tage (Monat, Tag) ---
-# Sommer: sonnig | Herbst: windig | Winter: Dunkelflaute
-MISSION_DAYS = {
-    "sommer": (6, 21),   # 21. Juni  - langer, sonniger Tag
-    "herbst": (10, 28),  # 28. Oktober - typisch windig/bewölkt
-    "winter": (12, 15),  # 15. Dezember - wenig Sonne, wenig Wind
-}
 
 API_BASE = "https://www.renewables.ninja/api"
 
@@ -248,10 +246,55 @@ def _to_hourly_kwh(payload, col):
 def extract_day(hourly, month, day):
     prefix = f"{YEAR}-{month:02d}-{day:02d} "
     vals = []
+    ok = True
     for h in range(24):
         key = prefix + f"{h:02d}:00"
+        if key not in hourly:
+            ok = False
         vals.append(round(hourly.get(key, 0.0), 4))
-    return vals
+    return vals if ok else None
+
+
+# ======================================================================
+# 4b. KANDIDATEN-TAGE JE SZENARIO FINDEN
+# ======================================================================
+import calendar
+
+# Monatsfenster + gewünschte Eigenschaften je Mission
+# score(solar_sum, wind_sum) -> höher ist "besser passend" zur Mission
+SEASON_WINDOWS = {
+    # Sommer: sonnige Tage -> viel Solar
+    "sommer": {"months": [6, 7, 8], "score": lambda s, w: s},
+    # Herbst: Herbststurm -> viel Wind
+    "herbst": {"months": [10, 11],  "score": lambda s, w: w},
+    # Winter: Dunkelflaute -> WENIG Solar UND WENIG Wind (beides niedrig)
+    "winter": {"months": [12, 1, 2], "score": lambda s, w: -(s + w)},
+}
+
+
+def find_candidates(solar_year, wind_year, n=5):
+    """Für jede Mission die n am besten passenden Tage finden."""
+    result = {}
+    for mission, cfg in SEASON_WINDOWS.items():
+        days = []
+        for month in cfg["months"]:
+            for day in range(1, calendar.monthrange(YEAR, month)[1] + 1):
+                s = extract_day(solar_year, month, day)
+                w = extract_day(wind_year, month, day)
+                if s is None or w is None:
+                    continue  # unvollständige Tage überspringen
+                s_sum = sum(s)
+                w_sum = sum(w)
+                days.append({
+                    "date": f"{YEAR}-{month:02d}-{day:02d}",
+                    "month": month, "day": day,
+                    "solar": s, "wind": w,
+                    "solar_sum": round(s_sum, 2), "wind_sum": round(w_sum, 2),
+                    "score": cfg["score"](s_sum, w_sum),
+                })
+        days.sort(key=lambda d: d["score"], reverse=True)
+        result[mission] = days[:n]
+    return result
 
 
 # ======================================================================
@@ -259,6 +302,15 @@ def extract_day(hourly, month, day):
 # ======================================================================
 def js_array(vals):
     return "[" + ", ".join(f"{v:g}" for v in vals) + "]"
+
+
+MISSION_LABELS = {
+    "sommer": "Sonniger Sommertag  (Ziel: VIEL Solar)",
+    "herbst": "Turbulenter Herbststurm  (Ziel: VIEL Wind)",
+    "winter": "Kalte Dunkelflaute  (Ziel: WENIG Solar UND WENIG Wind)",
+}
+
+CANDIDATES_PER_MISSION = 5
 
 
 def main():
@@ -272,48 +324,40 @@ def main():
     solar_year = fetch_solar(session)
     wind_year = fetch_wind(session)
 
-    solar_days = {k: extract_day(solar_year, m, d) for k, (m, d) in MISSION_DAYS.items()}
-    wind_days = {k: extract_day(wind_year, m, d) for k, (m, d) in MISSION_DAYS.items()}
+    cands = find_candidates(solar_year, wind_year, n=CANDIDATES_PER_MISSION)
 
-    # Rohdaten auch als JSON speichern (zur Sicherheit / zum Nachrechnen)
+    # Rohdaten (alle Kandidaten) speichern
     here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, "ninja_data.json"), "w", encoding="utf-8") as f:
-        json.dump({"solar_kwh_per_panel": solar_days,
-                   "wind_kwh_per_turbine": wind_days,
+    with open(os.path.join(here, "ninja_candidates.json"), "w", encoding="utf-8") as f:
+        json.dump({"candidates": cands,
                    "meta": {"lat": LAT, "lon": LON, "year": YEAR,
                             "solar_kwp": SOLAR_CAPACITY_KWP,
                             "wind_kw": WIND_CAPACITY_KW,
-                            "turbine": WIND_TURBINE_MODEL,
-                            "days": MISSION_DAYS}}, f, indent=2)
+                            "turbine": WIND_TURBINE_MODEL}}, f, indent=2)
 
-    # --- Fertiger JS-Block ---
-    print("\n" + "=" * 70)
-    print("FERTIG!  Rohdaten gespeichert in: ninja_data.json")
-    print("Kopiere den folgenden Block in index.html (siehe Anleitung unten).")
-    print("=" * 70 + "\n")
+    print("\n" + "=" * 72)
+    print("FERTIG!  Alle Kandidaten gespeichert in: ninja_candidates.json")
+    print(f"Je Mission die besten {CANDIDATES_PER_MISSION} Tage. Suche dir pro Mission")
+    print("EINEN Tag aus und schicke mir die Übersicht - ich baue die Daten dann ein.")
+    print("=" * 72)
 
-    print("        // === Echte Stunden-Daten (Renewables.ninja, Bensheim) ===")
-    print(f"        // Standort lat={LAT}, lon={LON} | Jahr {YEAR}")
-    print(f"        // Solar: {SOLAR_CAPACITY_KWP} kWp/Panel, {SOLAR_TILT}° Süd, "
-          f"{int(SOLAR_SYSTEM_LOSS*100)}% Verlust")
-    print(f"        // Wind:  {WIND_TURBINE_MODEL}, {WIND_CAPACITY_KW} kW, "
-          f"{WIND_HEIGHT_M} m Nabenhöhe")
-    print("        // Werte = kWh pro Einheit und Stunde")
-    print("        const SOLAR_KWH_PER_PANEL = {")
-    for k in ("sommer", "herbst", "winter"):
-        print(f"            {k}: {js_array(solar_days[k])},")
-    print("        };")
-    print("        const WIND_KWH_PER_TURBINE = {")
-    for k in ("sommer", "herbst", "winter"):
-        print(f"            {k}: {js_array(wind_days[k])},")
-    print("        };")
+    for mission in ("sommer", "herbst", "winter"):
+        print(f"\n########## MISSION: {mission.upper()}  -  {MISSION_LABELS[mission]} ##########\n")
+        print(f"{'#':>2}  {'Datum':<12} {'Solar/Panel':>12} {'Wind/Turbine':>13}")
+        print("  " + "-" * 42)
+        for i, d in enumerate(cands[mission], 1):
+            print(f"{i:>2}  {d['date']:<12} {d['solar_sum']:>10.2f} kWh {d['wind_sum']:>11.2f} kWh")
 
-    print("\n" + "-" * 70)
-    print("TAGESSUMMEN (zur Kontrolle, kWh pro Einheit und Tag):")
-    for k in ("sommer", "herbst", "winter"):
-        print(f"  {k:7s}  Solar/Panel: {sum(solar_days[k]):5.2f} kWh   "
-              f"Wind/Turbine: {sum(wind_days[k]):5.2f} kWh")
-    print("-" * 70)
+        print("\n   Fertige JS-Arrays (falls du einen Tag direkt nennst):")
+        for i, d in enumerate(cands[mission], 1):
+            print(f"   [{i}] {d['date']}")
+            print(f"       solar: {js_array(d['solar'])}")
+            print(f"       wind:  {js_array(d['wind'])}")
+
+    print("\n" + "=" * 72)
+    print("NÄCHSTER SCHRITT: Nenne mir z.B. 'Sommer=Tag 1, Herbst=Tag 2, Winter=Tag 3'")
+    print("oder schicke die Tabelle oben. Ich übernehme die Werte dann ins Spiel.")
+    print("=" * 72)
 
 
 if __name__ == "__main__":
