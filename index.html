@@ -369,11 +369,12 @@
         // --- CO₂-Parameter ---
         const CO2_STROMMIX = 0.363;       // kg CO₂ pro kWh Netzstrom (UBA 2024)
         const CO2_GAS = 0.201;            // kg CO₂ pro kWh Wärme aus Erdgas
-        const WP_JAZ = 3.0;               // Jahresarbeitszahl der Wärmepumpe
-                                          // (1 kWh Strom -> 3 kWh Wärme)
+        const WP_JAZ = 3.5;               // Jahresarbeitszahl der Wärmepumpe
+                                          // (1 kWh Strom -> 3,5 kWh Wärme)
 
         // --- Wärme-/Wirtschaftlichkeit (Mission 4) ---
-        const GASPREIS = 0.11;            // € pro kWh Wärme aus Gas (DE 2025)
+        const GASPREIS = 0.11;            // € pro kWh Gas (DE 2025)
+        const GAS_WIRKUNGSGRAD = 0.90;    // Brennwertkessel ~90% -> mehr Gas nötig als Wärme
         const COST_HEATPUMP = 13000;      // € Anschaffung Wärmepumpe (gefördert)
 
         // Wärmepumpen-Last (kWh/Stunde), ECHTE Messdaten (WPuQ, 33 Haushalte)
@@ -739,19 +740,17 @@
                 // --- Heizkosten + 20-Jahres-Gesamtkosten ---
                 // Wärmemenge, die geheizt werden muss (WP-Strom × JAZ = Wärme).
                 let waermebedarf = HEATPUMP_YEAR.reduce((a, b) => a + b, 0) * WP_JAZ;
+                // Gaskosten: Brennwertkessel hat nur ~90% Wirkungsgrad -> mehr Gas nötig.
+                let gasKostenJahr = (waermebedarf / GAS_WIRKUNGSGRAD) * GASPREIS;
                 let total20, heatNote;
 
                 if (withHeatPump) {
                     // Wärmepumpe: Invest + Strom (WP-Verbrauch steckt schon in annualNet,
                     // da yearCons die WP-Last enthält). KEINE Gaskosten.
                     total20 = totalCosts + COST_HEATPUMP + BETRACHTUNG_JAHRE * annualNet;
-                    // Vergleich: hypothetische Gasheizung MIT gleichem Stromsystem,
-                    // aber ohne WP-Stromlast -> wir nähern über die vermiedenen Gaskosten.
-                    let gasKostenJahr = waermebedarf * GASPREIS;
                     heatNote = `Wärmepumpe: ${COST_HEATPUMP.toLocaleString('de-DE')} € Anschaffung, dafür ${Math.round(gasKostenJahr).toLocaleString('de-DE')} €/Jahr Gas gespart.`;
                 } else {
                     // Gasheizung: kein WP-Invest, aber Gaskosten für die Wärme.
-                    let gasKostenJahr = waermebedarf * GASPREIS;
                     total20 = totalCosts + BETRACHTUNG_JAHRE * (annualNet + gasKostenJahr);
                     heatNote = `Gasheizung: ${Math.round(gasKostenJahr).toLocaleString('de-DE')} €/Jahr Gas. Tipp: Schalte die Wärmepumpe dazu und vergleiche!`;
                 }
@@ -763,7 +762,7 @@
                 if (withHeatPump) {
                     baseTotal20 = COST_HEATPUMP + BETRACHTUNG_JAHRE * baseAnnualNet;
                 } else {
-                    baseTotal20 = BETRACHTUNG_JAHRE * (baseAnnualNet + waermebedarf * GASPREIS);
+                    baseTotal20 = BETRACHTUNG_JAHRE * (baseAnnualNet + gasKostenJahr);
                 }
 
                 document.getElementById('eco-total20').innerText = `${Math.round(total20).toLocaleString('de-DE')} €`;
