@@ -313,6 +313,43 @@ MISSION_LABELS = {
 CANDIDATES_PER_MISSION = 5
 
 
+# ======================================================================
+# 6. GANZES JAHR ALS DATEI (für Mission 4: 365-Tage-Simulation)
+# ======================================================================
+def build_full_year(solar_year, wind_year):
+    """Baut lückenlose, chronologische 365*24-Stundenreihen für 2019.
+    Fehlende Stunden werden mit 0 gefüllt (kommt bei MERRA-2 praktisch nicht vor).
+    Rückgabe: (solar_hours[], wind_hours[]) je 8760 Werte (kWh/Einheit/Stunde)."""
+    import datetime as _dt
+    solar_hours, wind_hours = [], []
+    start = _dt.date(YEAR, 1, 1)
+    for doy in range((_dt.date(YEAR, 12, 31) - start).days + 1):
+        d = start + _dt.timedelta(days=doy)
+        for h in range(24):
+            key = f"{YEAR}-{d.month:02d}-{d.day:02d} {h:02d}:00"
+            solar_hours.append(round(solar_year.get(key, 0.0), 4))
+            wind_hours.append(round(wind_year.get(key, 0.0), 4))
+    return solar_hours, wind_hours
+
+
+def write_year_js(solar_hours, wind_hours):
+    """Schreibt die Jahresdaten als committbare JS-Datei year_data.js.
+    Diese Datei dann per git push committen - ich lese sie direkt aus."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "year_data.js")
+    s_sum = sum(solar_hours)
+    w_sum = sum(wind_hours)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("// === Volle Jahresdaten 2019 (Renewables.ninja, Bensheim) ===\n")
+        f.write(f"// {len(solar_hours)} Stunden | Solar/Panel {s_sum:.0f} kWh/Jahr | "
+                f"Wind/Turbine {w_sum:.0f} kWh/Jahr\n")
+        f.write(f"// Solar: {SOLAR_CAPACITY_KWP} kWp, {SOLAR_TILT}deg Sued | "
+                f"Wind: {WIND_TURBINE_MODEL}, {WIND_CAPACITY_KW} kW\n")
+        f.write("const SOLAR_YEAR = [" + ",".join(f"{v:g}" for v in solar_hours) + "];\n")
+        f.write("const WIND_YEAR = ["  + ",".join(f"{v:g}" for v in wind_hours)  + "];\n")
+    return path, s_sum, w_sum
+
+
 def main():
     token = load_token()
     session = make_session(token)
@@ -354,9 +391,22 @@ def main():
             print(f"       solar: {js_array(d['solar'])}")
             print(f"       wind:  {js_array(d['wind'])}")
 
+    # --- Volles Jahr für Mission 4 schreiben ---
+    solar_hours, wind_hours = build_full_year(solar_year, wind_year)
+    path, s_sum, w_sum = write_year_js(solar_hours, wind_hours)
+
     print("\n" + "=" * 72)
-    print("NÄCHSTER SCHRITT: Nenne mir z.B. 'Sommer=Tag 1, Herbst=Tag 2, Winter=Tag 3'")
-    print("oder schicke die Tabelle oben. Ich übernehme die Werte dann ins Spiel.")
+    print("ZUSÄTZLICH: Volle Jahresdaten (365 Tage) geschrieben nach:")
+    print(f"   {os.path.basename(path)}")
+    print(f"   {len(solar_hours)} Stunden | Solar/Panel {s_sum:.0f} kWh/Jahr | "
+          f"Wind/Turbine {w_sum:.0f} kWh/Jahr")
+    print("=" * 72)
+    print("\nNÄCHSTER SCHRITT für die 365-Tage-Simulation (Mission 4):")
+    print("Committe year_data.js in Colab mit diesen Zeilen:")
+    print("   !cd Energiearchitekt && git add -f year_data.js \\")
+    print("     && git -c user.email=you@example.com -c user.name=you \\")
+    print("        commit -m 'Add full-year ninja data' && git push")
+    print("(oder lade die Datei herunter und schick sie mir). Ich baue sie dann ein.")
     print("=" * 72)
 
 
