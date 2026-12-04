@@ -40,11 +40,12 @@ except ImportError:
 ZENODO_RECORD = "5642902"
 YEAR = 2019
 
-# Diese Pfade werden nach dem Diagnose-Schritt (--inspect) gesetzt.
-# Platzhalter - wir füllen sie, sobald wir die echte Struktur kennen.
-HH_PATH = None      # z.B. "NO_PV/SUBSTATION/..." oder "SFH.../HOUSEHOLD/..."
-HP_PATH = None
-VALUE_COLUMN = None  # z.B. "P_TOT" (Wirkleistung gesamt)
+# Struktur (aus --inspect bekannt):
+#   NO_PV/SFH{n}/HOUSEHOLD/table  und  NO_PV/SFH{n}/HEATPUMP/table
+#   Spalten: index (UNIX-Sekunden), ..., P_TOT (Wirkleistung gesamt in W)
+# Wir MITTELN über alle NO_PV-Haushalte (aggregiertes "typisches" Haus).
+VALUE_COLUMN = "P_TOT"
+TOP_GROUP = "NO_PV"
 
 
 # ======================================================================
@@ -151,55 +152,65 @@ def inspect_hdf5(path, max_lines=400):
 # 3. EXTRAKTION (Schritt 2 - erst nach Diagnose aktiv)
 # ======================================================================
 def extract_series(path):
+    """Mittelt P_TOT über ALLE NO_PV-Haushalte -> aggregiertes Jahresprofil.
+    Rückgabe: (household_kwh[8760], heatpump_kwh[8760])."""
     import h5py
     import numpy as np
 
-    if not HH_PATH or not HP_PATH:
-        sys.exit("HH_PATH/HP_PATH sind noch nicht gesetzt. Zuerst --inspect laufen "
-                 "lassen und mir die Struktur schicken.")
-
-    def read_node(f, node_path):
-        ds = f[node_path]
-        arr = ds[()]
-        # Zeitstempel = erste Spalte (UNIX-Sekunden), Wert = VALUE_COLUMN
-        if arr.dtype.names:
-            names = arr.dtype.names
-            tcol = names[0]
-            vcol = VALUE_COLUMN if (VALUE_COLUMN in names) else names[1]
-            t = np.array(arr[tcol], dtype="int64")
-            v = np.array(arr[vcol], dtype="float64")
-        else:
-            # 2D-Array: Spalte 0 = Zeit, Spalte 1.. = Werte
-            t = arr[:, 0].astype("int64")
-            v = arr[:, 1].astype("float64")
+    def read_ptot(f, node_path):
+        """Liest index (Zeit) und P_TOT (W) eines Tabellen-Knotens."""
+        arr = f[node_path][()]
+        names = arr.dtype.names
+        t = np.array(arr[names[0]], dtype="int64")          # index = UNIX-Sekunden
+        if VALUE_COLUMN not in names:
+            return None, None
+        v = np.array(arr[VALUE_COLUMN], dtype="float64")    # P_TOT in W
         return t, v
 
-    with h5py.File(path, "r") as f:
-        t_hh, v_hh = read_node(f, HH_PATH)
-        t_hp, v_hp = read_node(f, HP_PATH)
-
-    # In stündliche kWh für 2019 umwandeln (W -> kWh bei 1h = /1000)
-    def to_year_hours(t, v):
+    def to_year_grid(t, v):
+        """Legt Werte auf ein festes 8760-h-Raster (2019) als kWh (W/1000)."""
         import datetime as _dt
-        out = {}
+        grid = [np.nan] * 8760
+        base = _dt.datetime(YEAR, 1, 1)
         for ts, val in zip(t, v):
             d = _dt.datetime.utcfromtimestamp(int(ts))
             if d.year != YEAR:
                 continue
-            key = (d.month, d.day, d.hour)
-            # W -> kWh (1h-Schritt). Falls Werte schon kW sind, später anpassen.
-            out[key] = float(val) / 1000.0
-        # lückenlose 8760-Reihe bauen
-        import calendar
-        hours = []
-        for month in range(1, 13):
-            for day in range(1, calendar.monthrange(YEAR, month)[1] + 1):
-                for h in range(24):
-                    hours.append(round(abs(out.get((month, day, h), 0.0)), 4))
-        return hours
+            idx = int((d - base).total_seconds() // 3600)
+            if 0 <= idx < 8760:
+                # abs(): seltene negative Messartefakte neutralisieren
+                grid[idx] = abs(float(val)) / 1000.0
+        return grid
 
-    hh = to_year_hours(t_hh, v_hh)
-    hp = to_year_hours(t_hp, v_hp)
+    hh_stack, hp_stack, houses = [], [], []
+    with h5py.File(path, "r") as f:
+        grp = f[TOP_GROUP]
+        for house in grp.keys():                 # SFH3, SFH4, ...
+            hh_node = f"{TOP_GROUP}/{house}/HOUSEHOLD/table"
+            hp_node = f"{TOP_GROUP}/{house}/HEATPUMP/table"
+            if hh_node not in f or hp_node not in f:
+                continue
+            t_hh, v_hh = read_ptot(f, hh_node)
+            t_hp, v_hp = read_ptot(f, hp_node)
+            if v_hh is None or v_hp is None:
+                continue
+            hh_stack.append(to_year_grid(t_hh, v_hh))
+            hp_stack.append(to_year_grid(t_hp, v_hp))
+            houses.append(house)
+
+    print(f"   Aggregiere {len(houses)} Haushalte: {', '.join(houses)}")
+
+    # Pro Stunde über alle Häuser mitteln (NaN ignorieren -> füllt Lücken)
+    hh_arr = np.array(hh_stack)   # shape (n_houses, 8760)
+    hp_arr = np.array(hp_stack)
+    hh_mean = np.nanmean(hh_arr, axis=0)
+    hp_mean = np.nanmean(hp_arr, axis=0)
+    # verbleibende NaN (Stunde, in der ALLE fehlten) -> 0
+    hh_mean = np.nan_to_num(hh_mean, nan=0.0)
+    hp_mean = np.nan_to_num(hp_mean, nan=0.0)
+
+    hh = [round(float(x), 4) for x in hh_mean]
+    hp = [round(float(x), 4) for x in hp_mean]
     return hh, hp
 
 
