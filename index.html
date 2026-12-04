@@ -149,7 +149,7 @@
                         </div>
                         <div class="grid grid-cols-2 gap-2 text-xs">
                             <div class="bg-slate-900/40 rounded-lg p-2">
-                                <span class="text-slate-400 block text-[10px]">Investition</span>
+                                <span class="text-slate-400 block text-[10px]">Investition (inkl. WP)</span>
                                 <strong id="eco-invest" class="text-slate-200">0 €</strong>
                             </div>
                             <div class="bg-slate-900/40 rounded-lg p-2">
@@ -167,7 +167,7 @@
                         </div>
                         <div class="text-[10px] text-slate-400 bg-slate-900/40 rounded-lg p-2 flex items-start gap-2">
                             <i class="fa-solid fa-circle-info text-indigo-400 mt-0.5"></i>
-                            <span>Strompreis 0,40 €/kWh · Einspeisung 0,08 €/kWh · Simulation über das ganze Jahr: 8.760 echte Wetterstunden (Bensheim) + echter gemessener Verbrauch (WPuQ, 33 Haushalte).</span>
+                            <span>Strom 0,40 €/kWh · Einspeisung 0,08 €/kWh · Gas 0,11 €/kWh · Wärmepumpe 13.000 € (gefördert). Ganzjahres-Simulation: 8.760 echte Wetterstunden (Bensheim) + echter Verbrauch (WPuQ, 33 Haushalte).</span>
                         </div>
                     </div>
                 </div>
@@ -371,6 +371,10 @@
         const CO2_GAS = 0.201;            // kg CO₂ pro kWh Wärme aus Erdgas
         const WP_JAZ = 3.0;               // Jahresarbeitszahl der Wärmepumpe
                                           // (1 kWh Strom -> 3 kWh Wärme)
+
+        // --- Wärme-/Wirtschaftlichkeit (Mission 4) ---
+        const GASPREIS = 0.11;            // € pro kWh Wärme aus Gas (DE 2025)
+        const COST_HEATPUMP = 13000;      // € Anschaffung Wärmepumpe (gefördert)
 
         // Wärmepumpen-Last (kWh/Stunde), ECHTE Messdaten (WPuQ, 33 Haushalte)
         // vom jeweiligen Missions-Tag: Sommer 10.07. | Herbst 28.11. | Winter 03.12.2019
@@ -726,19 +730,45 @@
 
                 let annualGridCost = yearGridBuy * STROMPREIS;
                 let annualFeedInc = yearFeedIn * EINSPEISUNG;
-                let annualNet = annualGridCost - annualFeedInc;
-                let total20 = totalCosts + BETRACHTUNG_JAHRE * annualNet;
+                let annualNet = annualGridCost - annualFeedInc;   // Stromkosten/Jahr (netto)
 
-                // Baseline: gleicher Verbrauch, aber keine Anlage (ganzes Jahr aus dem Netz)
+                // --- Heizkosten + 20-Jahres-Gesamtkosten ---
+                // Wärmemenge, die geheizt werden muss (WP-Strom × JAZ = Wärme).
+                let waermebedarf = HEATPUMP_YEAR.reduce((a, b) => a + b, 0) * WP_JAZ;
+                let total20, heatNote;
+
+                if (withHeatPump) {
+                    // Wärmepumpe: Invest + Strom (WP-Verbrauch steckt schon in annualNet,
+                    // da yearCons die WP-Last enthält). KEINE Gaskosten.
+                    total20 = totalCosts + COST_HEATPUMP + BETRACHTUNG_JAHRE * annualNet;
+                    // Vergleich: hypothetische Gasheizung MIT gleichem Stromsystem,
+                    // aber ohne WP-Stromlast -> wir nähern über die vermiedenen Gaskosten.
+                    let gasKostenJahr = waermebedarf * GASPREIS;
+                    heatNote = `Wärmepumpe: ${COST_HEATPUMP.toLocaleString('de-DE')} € Anschaffung, dafür ${Math.round(gasKostenJahr).toLocaleString('de-DE')} €/Jahr Gas gespart.`;
+                } else {
+                    // Gasheizung: kein WP-Invest, aber Gaskosten für die Wärme.
+                    let gasKostenJahr = waermebedarf * GASPREIS;
+                    total20 = totalCosts + BETRACHTUNG_JAHRE * (annualNet + gasKostenJahr);
+                    heatNote = `Gasheizung: ${Math.round(gasKostenJahr).toLocaleString('de-DE')} €/Jahr Gas. Tipp: Schalte die Wärmepumpe dazu und vergleiche!`;
+                }
+
+                // Baseline: keine Stromanlage, aber gleiche Heizung wie gewählt
                 let baseGridBuy = yearCons.reduce((a, b) => a + b, 0);
-                let baseTotal20 = BETRACHTUNG_JAHRE * baseGridBuy * STROMPREIS;
+                let baseAnnualNet = baseGridBuy * STROMPREIS;
+                let baseTotal20;
+                if (withHeatPump) {
+                    baseTotal20 = COST_HEATPUMP + BETRACHTUNG_JAHRE * baseAnnualNet;
+                } else {
+                    baseTotal20 = BETRACHTUNG_JAHRE * (baseAnnualNet + waermebedarf * GASPREIS);
+                }
 
                 document.getElementById('eco-total20').innerText = `${Math.round(total20).toLocaleString('de-DE')} €`;
                 document.getElementById('eco-total20').className =
                     "text-3xl font-black tracking-tight " + (total20 < baseTotal20 ? "text-emerald-400" : "text-rose-400");
                 document.getElementById('eco-baseline').innerText =
-                    `Ohne Anlage: ${Math.round(baseTotal20).toLocaleString('de-DE')} € · Ersparnis: ${Math.round(baseTotal20 - total20).toLocaleString('de-DE')} €`;
-                document.getElementById('eco-invest').innerText = `${Math.round(totalCosts).toLocaleString('de-DE')} €`;
+                    `Ohne Stromanlage: ${Math.round(baseTotal20).toLocaleString('de-DE')} € · Ersparnis: ${Math.round(baseTotal20 - total20).toLocaleString('de-DE')} € · ${heatNote}`;
+                document.getElementById('eco-invest').innerText =
+                    `${Math.round(totalCosts + (withHeatPump ? COST_HEATPUMP : 0)).toLocaleString('de-DE')} €`;
                 document.getElementById('eco-annual').innerText = `${Math.round(annualNet).toLocaleString('de-DE')} €`;
                 document.getElementById('eco-gridbuy').innerText = `${Math.round(yearGridBuy).toLocaleString('de-DE')} kWh`;
                 document.getElementById('eco-feedin').innerText = `${Math.round(yearFeedIn).toLocaleString('de-DE')} kWh`;
