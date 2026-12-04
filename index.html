@@ -638,14 +638,18 @@
                     `Kosten: ${solarTotalCost.toLocaleString('de-DE')} € = 3.000 € + ${solarCount}×300 € → effektiv ${effPerPanel.toLocaleString('de-DE')} €/Panel`;
             }
 
-            // Investitionskosten
+            // Investitionskosten der Strom-Anlage (Solar/Wind/Akku)
             let totalCosts = systemCost(solarCount, windCount, batteryCap);
-            document.getElementById('score-cost').innerText = `${totalCosts.toLocaleString('de-DE')} €`;
+            // In Mission 4 gehört die Wärmepumpe (falls aktiv) zur Gesamt-Investition dazu
+            let displayInvest = totalCosts + (isYearMode && withHeatPump ? COST_HEATPUMP : 0);
+            document.getElementById('score-cost').innerText = `${displayInvest.toLocaleString('de-DE')} €`;
 
             if (isYearMode) {
                 // Im Jahres-Planer: kein Budget-Limit, Kosten neutral anzeigen
                 document.getElementById('score-cost').className = "text-2xl font-black text-indigo-300 tracking-tight";
-                document.getElementById('cost-budget').innerText = "Investition (kein Limit)";
+                document.getElementById('cost-budget').innerText = withHeatPump
+                    ? "Investition inkl. Wärmepumpe (kein Limit)"
+                    : "Investition (kein Limit)";
                 document.getElementById('cost-budget').className = "text-[10px] text-slate-500";
             } else if (totalCosts > 15000) {
                 document.getElementById('score-cost').className = "text-2xl font-black text-rose-500 tracking-tight";
