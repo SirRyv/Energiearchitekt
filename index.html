@@ -126,14 +126,6 @@
                     <div id="economy-panel" class="hidden flex-col gap-3 bg-indigo-950/30 border border-indigo-500/20 rounded-xl p-4">
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-bold text-indigo-300 uppercase tracking-wider"><i class="fa-solid fa-coins mr-1"></i>20-Jahres-Bilanz</span>
-                            <!-- Wärmepumpen-Schalter -->
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <span class="text-[11px] text-slate-300">🔥 Wärmepumpe</span>
-                                <span class="relative inline-flex items-center">
-                                    <input type="checkbox" id="input-heatpump" onchange="updateSimulation()" class="sr-only peer">
-                                    <span class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-orange-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></span>
-                                </span>
-                            </label>
                         </div>
                         <div class="text-center bg-slate-900/50 rounded-lg p-3 border border-slate-700/40">
                             <span class="text-[10px] text-slate-400 block">Gesamtkosten über 20 Jahre (Invest + Strom)</span>
@@ -223,7 +215,27 @@
                             <span>600 € / kWh</span>
                             <span>Max. 15 kWh (9.000 €)</span>
                         </div>
-                        <p class="text-[10px] text-emerald-300/80 bg-emerald-950/30 rounded px-2 py-1">Der Akku startet nicht leer: Er behält seinen Ladestand über Nacht und von Tag zu Tag (realistischer Dauerbetrieb).</p>
+                        <p class="text-[10px] text-emerald-300/80 bg-emerald-950/30 rounded px-2 py-1" id="hint-battery">Der Akku speichert überschüssigen Strom für später.</p>
+                    </div>
+
+                    <!-- 4. WÄRMEPUMPE (Verbraucher-Seite) -->
+                    <div class="space-y-2 border-t border-slate-700 pt-4">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-semibold flex items-center gap-2">
+                                <i class="fa-solid fa-fire text-orange-400 text-lg"></i> Wärmepumpe (Heizung)
+                            </span>
+                            <span class="text-xs text-orange-400 font-bold bg-orange-950/50 border border-orange-500/20 px-2 py-0.5 rounded" id="label-heatpump">Inaktiv</span>
+                        </div>
+                        <div class="flex items-center gap-4 bg-slate-900/40 p-3 rounded-xl border border-slate-700/30">
+                            <div class="flex-grow">
+                                <p class="text-xs text-slate-300">Heizt das Haus mit Strom statt Öl/Gas. Erhöht den Verbrauch stark – besonders im Winter.</p>
+                                <span class="text-[10px] text-slate-500 block mt-1" id="hint-heatpump">Zusätzlicher Verbrauch: 0.0 kWh/Tag</span>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="input-heatpump" onchange="updateSimulation()" class="sr-only peer">
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:width-5 after:transition-all peer-checked:bg-orange-500"></div>
+                            </label>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -339,12 +351,12 @@
         const EINSPEISUNG = 0.08;         // € pro kWh Einspeisung (EEG ~8 ct)
         const BETRACHTUNG_JAHRE = 20;     // Betrachtungszeitraum
 
-        // Wärmepumpen-Last (kWh/Stunde) nach WPuQ Abb. 8, ~4.993 kWh/Jahr.
-        // Sommer flach-niedrig (Warmwasser), Winter hoch & schwankend (Heizen).
+        // Wärmepumpen-Last (kWh/Stunde), ECHTE Messdaten (WPuQ, 33 Haushalte)
+        // vom jeweiligen Missions-Tag: Sommer 10.07. | Herbst 28.11. | Winter 03.12.2019
         const HEATPUMP_BY_SCENARIO = {
-            sommer: [0.136, 0.136, 0.129, 0.129, 0.136, 0.144, 0.151, 0.151, 0.144, 0.136, 0.129, 0.129, 0.129, 0.129, 0.136, 0.136, 0.144, 0.151, 0.159, 0.159, 0.151, 0.144, 0.136, 0.136],
-            herbst: [0.529, 0.514, 0.499, 0.499, 0.514, 0.567, 0.62, 0.605, 0.544, 0.469, 0.416, 0.393, 0.378, 0.393, 0.423, 0.469, 0.544, 0.605, 0.62, 0.605, 0.59, 0.567, 0.544, 0.529],
-            winter: [0.983, 1.021, 1.058, 1.096, 1.172, 1.285, 1.361, 1.323, 1.172, 1.021, 0.907, 0.832, 0.794, 0.832, 0.907, 1.021, 1.172, 1.285, 1.323, 1.285, 1.21, 1.134, 1.058, 1.021],
+            sommer: [0.2796, 0.1184, 0.2091, 0.196, 0.3853, 0.2239, 0.2185, 0.1664, 0.2692, 0.1648, 0.1555, 0.1102, 0.0828, 0.1061, 0.1314, 0.0968, 0.086, 0.0943, 0.0831, 0.0704, 0.138, 0.0787, 0.1159, 0.1971],
+            herbst: [0.7199, 0.4647, 0.4912, 0.6413, 0.5591, 0.6255, 0.8206, 0.6707, 0.8365, 0.4925, 0.6553, 0.6439, 0.8577, 0.8015, 0.8193, 0.9637, 0.8392, 0.9983, 0.81, 0.7647, 0.5663, 0.7349, 0.6678, 0.5474],
+            winter: [0.8483, 0.8497, 0.8284, 0.7874, 0.8114, 0.9079, 1.3133, 0.9447, 1.0639, 1.2048, 1.115, 0.901, 1.0204, 1.0284, 1.1503, 1.0265, 1.0499, 1.0484, 0.8827, 1.0597, 1.0048, 1.0062, 0.9567, 0.9881],
         };
 
         // === Jahres-Verbrauch (8760 h) für Mission 4 ===
@@ -366,12 +378,12 @@
         // === Realistische Haushalts-Verbrauchskurven (kWh pro Stunde) ===
         // Quelle: Schlemminger et al. 2022, "Dataset on electrical single-family
         // house and heat pump load profiles in Germany", Scientific Data 9:56
-        // (WPuQ, CC BY 4.0). Haushalt ohne Wärmepumpe, ~2.829 kWh/Jahr.
-        // Form nach Abb. 7: Nachtabsenkung, Abendspitze; pro Jahreszeit skaliert.
+        // (WPuQ, CC BY 4.0). ECHTE gemessene Tageskurven (33 Haushalte gemittelt)
+        // vom jeweiligen Missions-Tag: Sommer 10.07. | Herbst 28.11. | Winter 03.12.2019
         const CONSUMPTION_BY_SCENARIO = {
-            sommer: [0.138, 0.122, 0.114, 0.114, 0.122, 0.162, 0.244, 0.325, 0.341, 0.308, 0.284, 0.276, 0.284, 0.268, 0.26, 0.276, 0.325, 0.39, 0.446, 0.487, 0.471, 0.39, 0.276, 0.179],
-            herbst: [0.157, 0.14, 0.132, 0.132, 0.14, 0.198, 0.314, 0.413, 0.397, 0.347, 0.314, 0.306, 0.314, 0.297, 0.297, 0.347, 0.43, 0.545, 0.595, 0.578, 0.512, 0.413, 0.281, 0.198],
-            winter: [0.185, 0.168, 0.16, 0.151, 0.168, 0.235, 0.37, 0.487, 0.462, 0.403, 0.37, 0.353, 0.361, 0.353, 0.37, 0.437, 0.555, 0.672, 0.706, 0.655, 0.571, 0.454, 0.319, 0.235],
+            sommer: [0.1601, 0.1721, 0.18, 0.1956, 0.2835, 0.2273, 0.2419, 0.2453, 0.2784, 0.3631, 0.3968, 0.3163, 0.355, 0.2828, 0.315, 0.3549, 0.4105, 0.4675, 0.298, 0.2887, 0.2788, 0.2297, 0.1822, 0.1748],
+            herbst: [0.1888, 0.1703, 0.1834, 0.192, 0.2822, 0.4451, 0.3258, 0.2922, 0.3475, 0.4061, 0.389, 0.3911, 0.4327, 0.3798, 0.3453, 0.3615, 0.6396, 0.5775, 0.5345, 0.4901, 0.4261, 0.302, 0.2553, 0.2025],
+            winter: [0.1815, 0.1826, 0.1707, 0.203, 0.2568, 0.3581, 0.3352, 0.3312, 0.2843, 0.2859, 0.4434, 0.3774, 0.4601, 0.4578, 0.4865, 0.5199, 0.6336, 0.7243, 0.572, 0.5435, 0.4403, 0.3146, 0.2896, 0.2732],
         };
 
         // === Echte Stunden-Daten (Renewables.ninja, Bensheim) ===
@@ -551,7 +563,8 @@
             const batteryCap = parseInt(document.getElementById('input-battery').value);
             const activeScenarioKey = document.getElementById('scenario-select').value;
             const isYearMode = (activeScenarioKey === 'jahr');
-            const withHeatPump = isYearMode && document.getElementById('input-heatpump').checked;
+            // Wärmepumpe wirkt jetzt in ALLEN Missionen
+            const withHeatPump = document.getElementById('input-heatpump').checked;
 
             // Im Jahres-Modus zeigen wir einen repräsentativen Wintertag im Diagramm/Fluss
             const displayScenario = isYearMode ? 'winter' : activeScenarioKey;
@@ -559,6 +572,13 @@
             // Economy-Panel ein-/ausblenden
             document.getElementById('economy-panel').classList.toggle('hidden', !isYearMode);
             document.getElementById('economy-panel').classList.toggle('flex', isYearMode);
+
+            // Wärmepumpen-Label + Hinweis (zeigt Zusatzverbrauch am Anzeige-Tag)
+            const hpDayAdd = HEATPUMP_BY_SCENARIO[displayScenario].reduce((a, b) => a + b, 0);
+            document.getElementById('label-heatpump').innerText = withHeatPump ? 'Aktiv' : 'Inaktiv';
+            document.getElementById('hint-heatpump').innerText = withHeatPump
+                ? `Zusätzlicher Verbrauch ${isYearMode ? 'am Wintertag' : 'heute'}: +${hpDayAdd.toFixed(1)} kWh`
+                : 'Zusätzlicher Verbrauch: aus';
 
             // Realer Tagesertrag EINER Einheit am Anzeige-Tag (kWh)
             const solarDayPerPanel = SOLAR_KWH_PER_PANEL[displayScenario].reduce((a, b) => a + b, 0);
@@ -571,6 +591,9 @@
                 ? `Aktiv · ${(windDayPerTurbine * windCount).toFixed(1)} kWh/Tag`
                 : 'Inaktiv';
             document.getElementById('label-battery').innerText = batteryCap > 0 ? `${batteryCap} kWh` : 'Inaktiv';
+            document.getElementById('hint-battery').innerText = isYearMode
+                ? 'Im Jahres-Planer behält der Akku seinen Ladestand von Tag zu Tag (Dauerbetrieb).'
+                : 'Der Akku startet morgens leer und speichert Tagesüberschuss für den Abend.';
 
             // Schüler-Hinweis: Was liefert EINE Einheit an diesem Tag?
             const hintTag = isYearMode ? 'am Wintertag' : 'heute';
@@ -852,6 +875,7 @@
             document.getElementById('input-solar').value = 0;
             document.getElementById('input-wind').checked = false;
             document.getElementById('input-battery').value = 0;
+            document.getElementById('input-heatpump').checked = false;
             updateSimulation();
         }
 
