@@ -8,6 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Chart.js für flüssige Echtzeit-Diagramme -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Volle Jahresdaten 2019 (8760 Stunden, Renewables.ninja Bensheim) für Mission 4 -->
+    <script src="year_data.js"></script>
     <!-- Google Font 'Inter' für moderne Typografie -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome für spielerische Symbole -->
@@ -156,7 +158,7 @@
                         </div>
                         <div class="text-[10px] text-slate-400 bg-slate-900/40 rounded-lg p-2 flex items-start gap-2">
                             <i class="fa-solid fa-circle-info text-indigo-400 mt-0.5"></i>
-                            <span>Strompreis 0,40 €/kWh · Einspeisung 0,08 €/kWh · vereinfachtes Jahresmodell aus 3 repräsentativen Tagen.</span>
+                            <span>Strompreis 0,40 €/kWh · Einspeisung 0,08 €/kWh · Simulation über das ganze Jahr (8.760 echte Wetterstunden 2019, Bensheim).</span>
                         </div>
                     </div>
                 </div>
@@ -335,9 +337,6 @@
         const EINSPEISUNG = 0.08;         // € pro kWh Einspeisung (EEG ~8 ct)
         const BETRACHTUNG_JAHRE = 20;     // Betrachtungszeitraum
 
-        // Repräsentatives Jahr: Anzahl Tage je Wetter-Typ (Summe 365)
-        const JAHR_TAGE = { sommer: 110, herbst: 150, winter: 105 };
-
         // Wärmepumpen-Last (kWh/Stunde) nach WPuQ Abb. 8, ~4.993 kWh/Jahr.
         // Sommer flach-niedrig (Warmwasser), Winter hoch & schwankend (Heizen).
         const HEATPUMP_BY_SCENARIO = {
@@ -345,6 +344,28 @@
             herbst: [0.529, 0.514, 0.499, 0.499, 0.514, 0.567, 0.62, 0.605, 0.544, 0.469, 0.416, 0.393, 0.378, 0.393, 0.423, 0.469, 0.544, 0.605, 0.62, 0.605, 0.59, 0.567, 0.544, 0.529],
             winter: [0.983, 1.021, 1.058, 1.096, 1.172, 1.285, 1.361, 1.323, 1.172, 1.021, 0.907, 0.832, 0.794, 0.832, 0.907, 1.021, 1.172, 1.285, 1.323, 1.285, 1.21, 1.134, 1.058, 1.021],
         };
+
+        // === Jahres-Verbrauch (8760 h) für Mission 4 ===
+        // Blendet die Sommer- und Winter-Tageskurven weich über das Jahr
+        // (Kosinus: Hochsommer ~ 21. Juni = 0, Hochwinter = 1). So entsteht ein
+        // realistischer Jahresverlauf, der zu den echten Wetterdaten passt.
+        function winterWeight(dayOfYear) {
+            return (1 + Math.cos(2 * Math.PI * (dayOfYear - 171) / 365)) / 2;
+        }
+        function buildYearConsumption(withHeatPump) {
+            const hhS = CONSUMPTION_BY_SCENARIO.sommer, hhW = CONSUMPTION_BY_SCENARIO.winter;
+            const hpS = HEATPUMP_BY_SCENARIO.sommer, hpW = HEATPUMP_BY_SCENARIO.winter;
+            const arr = [];
+            for (let doy = 0; doy < 365; doy++) {
+                const wW = winterWeight(doy);
+                for (let h = 0; h < 24; h++) {
+                    let hh = hhS[h] * (1 - wW) + hhW[h] * wW;
+                    let hp = withHeatPump ? (hpS[h] * (1 - wW) + hpW[h] * wW) : 0;
+                    arr.push(hh + hp);
+                }
+            }
+            return arr;
+        }
 
         // === Realistische Haushalts-Verbrauchskurven (kWh pro Stunde) ===
         // Quelle: Schlemminger et al. 2022, "Dataset on electrical single-family
@@ -603,51 +624,59 @@
             let totalWastedEnergy = day.totalWasted;
 
             // --- Jahres-Ökonomie (nur Mission 4) ---
+            // Volle 365-Tage-Simulation mit echten Stunden-Wetterdaten (8760 h).
             let yearAutarky = autarkyQuote;
             if (isYearMode) {
-                // Chronologische Tagesfolge über das Jahr (Blöcke je Jahreszeit).
-                // Der Akku wird von Tag zu Tag weitergetragen (realistisch).
-                const seq = [];
-                for (const sk of ['sommer', 'herbst', 'winter']) {
-                    for (let d = 0; d < JAHR_TAGE[sk]; d++) seq.push(sk);
-                }
+                const yearCons = buildYearConsumption(withHeatPump);
 
-                // Hilfsfunktion: ein Jahr durchlaufen, Akku weitertragen.
-                function runYear(startCharge) {
+                // Ein ganzes Jahr Stunde für Stunde durchrechnen, Akku weitertragen.
+                function runFullYear(startCharge) {
                     let charge = startCharge;
                     let gridBuy = 0, feedIn = 0, covered = 0, consumption = 0;
-                    for (const sk of seq) {
-                        const r = simulateDay(sk, solarCount, windCount, batteryCap, withHeatPump, charge);
-                        charge = r.batteryEnd;
-                        gridBuy += r.gridBuy;
-                        feedIn += r.feedIn;
-                        covered += r.totalCovered;
-                        consumption += r.totalConsumption;
+                    for (let i = 0; i < 8760; i++) {
+                        let gen = SOLAR_YEAR[i] * solarCount + WIND_YEAR[i] * windCount;
+                        let c = yearCons[i];
+                        consumption += c;
+                        if (gen >= c) {
+                            covered += c;
+                            let surplus = gen - c;
+                            if (batteryCap > 0) {
+                                let ch = Math.min(surplus, batteryCap - charge);
+                                charge += ch;
+                                feedIn += surplus - ch;
+                            } else {
+                                feedIn += surplus;
+                            }
+                        } else {
+                            let deficit = c - gen;
+                            covered += gen;
+                            if (batteryCap > 0 && charge > 0) {
+                                let dis = Math.min(deficit, charge);
+                                charge -= dis;
+                                covered += dis;
+                                deficit -= dis;
+                            }
+                            gridBuy += deficit;
+                        }
                     }
                     return { gridBuy, feedIn, covered, consumption, endCharge: charge };
                 }
 
-                // 1. Aufwärm-Jahr (damit der Akku eingeschwungen ist), dann Messjahr
-                let warm = runYear(batteryCap * 0.5);
-                let year = runYear(warm.endCharge);
+                // Aufwärm-Jahr (Akku einschwingen), dann Messjahr
+                let warm = runFullYear(batteryCap * 0.5);
+                let year = runFullYear(warm.endCharge);
 
                 let yearGridBuy = year.gridBuy;
                 let yearFeedIn = year.feedIn;
-                let yearCovered = year.covered;
-                let yearConsumption = year.consumption;
-                yearAutarky = yearConsumption > 0 ? Math.round((yearCovered / yearConsumption) * 100) : 0;
+                yearAutarky = year.consumption > 0 ? Math.round((year.covered / year.consumption) * 100) : 0;
 
                 let annualGridCost = yearGridBuy * STROMPREIS;
                 let annualFeedInc = yearFeedIn * EINSPEISUNG;
                 let annualNet = annualGridCost - annualFeedInc;
                 let total20 = totalCosts + BETRACHTUNG_JAHRE * annualNet;
 
-                // Baseline: gleicher Verbrauch, aber keine Anlage
-                let baseGridBuy = 0;
-                for (const sk of ['sommer', 'herbst', 'winter']) {
-                    const r = simulateDay(sk, 0, 0, 0, withHeatPump, 0);
-                    baseGridBuy += r.gridBuy * JAHR_TAGE[sk];
-                }
+                // Baseline: gleicher Verbrauch, aber keine Anlage (ganzes Jahr aus dem Netz)
+                let baseGridBuy = yearCons.reduce((a, b) => a + b, 0);
                 let baseTotal20 = BETRACHTUNG_JAHRE * baseGridBuy * STROMPREIS;
 
                 document.getElementById('eco-total20').innerText = `${Math.round(total20).toLocaleString('de-DE')} €`;
