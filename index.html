@@ -10,6 +10,8 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Volle Jahresdaten 2019 (8760 Stunden, Renewables.ninja Bensheim) für Mission 4 -->
     <script src="year_data.js"></script>
+    <!-- Echte Haushalts-/Wärmepumpen-Jahresdaten (WPuQ, 33 Haushalte gemittelt) -->
+    <script src="wpuq_data.js"></script>
     <!-- Google Font 'Inter' für moderne Typografie -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome für spielerische Symbole -->
@@ -158,7 +160,7 @@
                         </div>
                         <div class="text-[10px] text-slate-400 bg-slate-900/40 rounded-lg p-2 flex items-start gap-2">
                             <i class="fa-solid fa-circle-info text-indigo-400 mt-0.5"></i>
-                            <span>Strompreis 0,40 €/kWh · Einspeisung 0,08 €/kWh · Simulation über das ganze Jahr (8.760 echte Wetterstunden 2019, Bensheim).</span>
+                            <span>Strompreis 0,40 €/kWh · Einspeisung 0,08 €/kWh · Simulation über das ganze Jahr: 8.760 echte Wetterstunden (Bensheim) + echter gemessener Verbrauch (WPuQ, 33 Haushalte).</span>
                         </div>
                     </div>
                 </div>
@@ -346,24 +348,18 @@
         };
 
         // === Jahres-Verbrauch (8760 h) für Mission 4 ===
-        // Blendet die Sommer- und Winter-Tageskurven weich über das Jahr
-        // (Kosinus: Hochsommer ~ 21. Juni = 0, Hochwinter = 1). So entsteht ein
-        // realistischer Jahresverlauf, der zu den echten Wetterdaten passt.
-        function winterWeight(dayOfYear) {
-            return (1 + Math.cos(2 * Math.PI * (dayOfYear - 171) / 365)) / 2;
-        }
+        // ECHTE Messdaten: HOUSEHOLD_YEAR und HEATPUMP_YEAR stammen aus dem
+        // WPuQ-Datensatz (33 reale Haushalte gemittelt, Stunde für Stunde 2019).
+        // Einmal vorberechnen (mit/ohne Wärmepumpe) und zwischenspeichern.
+        const _consCache = {};
         function buildYearConsumption(withHeatPump) {
-            const hhS = CONSUMPTION_BY_SCENARIO.sommer, hhW = CONSUMPTION_BY_SCENARIO.winter;
-            const hpS = HEATPUMP_BY_SCENARIO.sommer, hpW = HEATPUMP_BY_SCENARIO.winter;
-            const arr = [];
-            for (let doy = 0; doy < 365; doy++) {
-                const wW = winterWeight(doy);
-                for (let h = 0; h < 24; h++) {
-                    let hh = hhS[h] * (1 - wW) + hhW[h] * wW;
-                    let hp = withHeatPump ? (hpS[h] * (1 - wW) + hpW[h] * wW) : 0;
-                    arr.push(hh + hp);
-                }
+            const key = withHeatPump ? 'hp' : 'base';
+            if (_consCache[key]) return _consCache[key];
+            const arr = new Array(8760);
+            for (let i = 0; i < 8760; i++) {
+                arr[i] = HOUSEHOLD_YEAR[i] + (withHeatPump ? HEATPUMP_YEAR[i] : 0);
             }
+            _consCache[key] = arr;
             return arr;
         }
 
