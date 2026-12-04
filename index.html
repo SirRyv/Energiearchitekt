@@ -358,15 +358,19 @@
         // Solar: 0.4 kWp/Panel, 35° Süd, 14% Verlust
         // Wind:  Vestas V27 225, 1.2 kW, 20 m Nabenhöhe
         // Werte = kWh pro Einheit und Stunde (reale Messdaten!)
+        // Ausgewählte Tage (passend zur Mission):
+        //   Sommer = 10.07.2019 (sonnig, kaum Wind)
+        //   Herbst = 28.11.2019 (kräftiger Herbststurm)
+        //   Winter = 24.01.2019 (trüber Wintertag, wenig Sonne & Wind)
         const SOLAR_KWH_PER_PANEL = {
-            sommer: [0, 0, 0, 0, 0, 0, 0.012, 0.04, 0.1, 0.157, 0.208, 0.243, 0.262, 0.253, 0.262, 0.224, 0.176, 0.142, 0.087, 0.034, 0.01, 0, 0, 0],
-            herbst: [0, 0, 0, 0, 0, 0, 0, 0, 0.026, 0.083, 0.174, 0.214, 0.239, 0.227, 0.188, 0.09, 0.013, 0, 0, 0, 0, 0, 0, 0],
-            winter: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.005, 0.027, 0.037, 0.029, 0.023, 0.015, 0.004, 0, 0, 0, 0, 0, 0, 0, 0],
+            sommer: [0, 0, 0, 0, 0, 0, 0.009, 0.036, 0.1, 0.163, 0.216, 0.256, 0.277, 0.282, 0.272, 0.248, 0.209, 0.156, 0.094, 0.033, 0.008, 0, 0, 0],
+            herbst: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.01, 0.031, 0.056, 0.08, 0.094, 0.064, 0.022, 0, 0, 0, 0, 0, 0, 0, 0],
+            winter: [0, 0, 0, 0, 0, 0, 0, 0, 0.007, 0.039, 0.069, 0.08, 0.081, 0.067, 0.05, 0.023, 0.001, 0, 0, 0, 0, 0, 0, 0],
         };
         const WIND_KWH_PER_TURBINE = {
-            sommer: [0.049, 0.043, 0.037, 0.033, 0.03, 0.026, 0.025, 0.02, 0.019, 0.02, 0.021, 0.019, 0.017, 0.017, 0.019, 0.019, 0.019, 0.021, 0.026, 0.036, 0.051, 0.09, 0.13, 0.149],
-            herbst: [0.032, 0.029, 0.027, 0.024, 0.022, 0.019, 0.017, 0.016, 0.015, 0.016, 0.028, 0.038, 0.04, 0.042, 0.046, 0.051, 0.043, 0.047, 0.055, 0.055, 0.053, 0.052, 0.052, 0.053],
-            winter: [0.126, 0.139, 0.148, 0.185, 0.364, 0.556, 0.697, 0.71, 0.605, 0.468, 0.385, 0.322, 0.266, 0.228, 0.204, 0.177, 0.158, 0.149, 0.144, 0.144, 0.144, 0.144, 0.122, 0.095],
+            sommer: [0.05, 0.042, 0.035, 0.028, 0.02, 0.013, 0.007, 0.002, 0.003, 0.007, 0.007, 0.007, 0.007, 0.008, 0.009, 0.009, 0.01, 0.01, 0.009, 0.007, 0.005, 0.007, 0.013, 0.02],
+            herbst: [0.469, 0.461, 0.454, 0.438, 0.425, 0.41, 0.408, 0.389, 0.388, 0.392, 0.408, 0.451, 0.489, 0.501, 0.487, 0.468, 0.457, 0.455, 0.462, 0.453, 0.419, 0.385, 0.355, 0.333],
+            winter: [0.042, 0.038, 0.036, 0.039, 0.043, 0.042, 0.037, 0.031, 0.026, 0.023, 0.014, 0.009, 0.013, 0.019, 0.023, 0.024, 0.016, 0.012, 0.012, 0.012, 0.011, 0.01, 0.009, 0.011],
         };
 
         // --- 2. Chart.js Initialisierung ---
@@ -543,11 +547,11 @@
             document.getElementById('label-battery').innerText = batteryCap > 0 ? `${batteryCap} kWh` : 'Inaktiv';
 
             // Schüler-Hinweis: Was liefert EINE Einheit an diesem Tag?
-            const hintTag = isYearMode ? 'Wintertag' : 'heute';
+            const hintTag = isYearMode ? 'am Wintertag' : 'heute';
             document.getElementById('hint-solar').innerText =
-                `1 Panel liefert am ${hintTag} ${solarDayPerPanel.toFixed(2)} kWh (reale Bensheim-Daten)`;
+                `1 Panel liefert ${hintTag} ${solarDayPerPanel.toFixed(2)} kWh (reale Bensheim-Daten)`;
             document.getElementById('hint-wind').innerText =
-                `Liefert am ${hintTag} ${windDayPerTurbine.toFixed(2)} kWh (reale Bensheim-Daten)`;
+                `Liefert ${hintTag} ${windDayPerTurbine.toFixed(2)} kWh (reale Bensheim-Daten)`;
 
             // Investitionskosten
             let totalCosts = systemCost(solarCount, windCount, batteryCap);
@@ -783,12 +787,12 @@
                     coachTextEl.innerText = "Gute Kombination! Ergänze ein paar Solarpanels für die Tagesstunden und vergrößere bei Bedarf den Akku.";
                 }
             } else if (scenario === 'winter') {
-                if (wind === 0) {
-                    coachTextEl.innerText = "Die gefürchtete Dunkelflaute: kaum Sonne! Aber an diesem Wintertag weht kräftiger Wind. Schalte unbedingt die Windturbine ein – sie ist hier deine wichtigste Quelle.";
-                } else if (battery < 5) {
-                    coachTextEl.innerText = "Gut, die Windturbine liefert kräftig. Jetzt brauchst du einen ordentlichen Akku, um den Windstrom für die Verbrauchsspitzen am Abend zwischenzuspeichern.";
+                if (solar < 8) {
+                    coachTextEl.innerText = "Trüber, kalter Wintertag: wenig Sonne und wenig Wind. Die Solarpanels bringen tagsüber am meisten – setze auf viele Panels, um überhaupt Energie zu ernten.";
+                } else if (battery === 0) {
+                    coachTextEl.innerText = "Gut, du erntest die schwache Wintersonne. Ein Akku hilft, den wenigen Tagstrom in den langen, dunklen Abend zu retten.";
                 } else {
-                    coachTextEl.innerText = "Kombiniere Wind, etwas Solar und einen großen Akku clever, um die restlichen Prozente ohne Budgetüberschreitung zu knacken.";
+                    coachTextEl.innerText = "100% sind an so einem Wintertag kaum machbar – das ist realistisch! Hol mit Solar, Akku und evtl. Windturbine das Beste heraus. Jeder Prozentpunkt zählt.";
                 }
             }
         }
