@@ -178,10 +178,11 @@
                         </div>
                         <input type="range" id="input-solar" min="0" max="25" value="0" oninput="updateSimulation()" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-500">
                         <div class="flex justify-between text-[10px] text-slate-500">
-                            <span>1.000 € / Panel</span>
-                            <span>Max. 25 (25.000 €)</span>
+                            <span>3.000 € Grundkosten + 300 € / Panel</span>
+                            <span>Max. 25 (10.500 €)</span>
                         </div>
                         <p class="text-[10px] text-amber-300/80 bg-amber-950/30 rounded px-2 py-1" id="hint-solar">1 Panel liefert heute 0.0 kWh</p>
+                        <p class="text-[10px] text-amber-200/70 bg-amber-950/20 rounded px-2 py-1" id="hint-solar-cost">Kosten: – (Grundkosten fallen nur einmal an!)</p>
                     </div>
 
                     <!-- 2. WIND -->
@@ -322,7 +323,10 @@
     <script>
         // --- 1. Physikalische & Wirtschaftliche Konstanten ---
         // Realistische, optimistische (günstige) Anschaffungskosten
-        const COST_SOLAR_PANEL = 1000;    // € pro Solar-Panel (0,4 kWp installiert)
+        // Solar: Fixkosten (Wechselrichter, Montage, Installation) + günstiger Ausbau pro Panel.
+        // -> lehrt Skaleneffekt: das 1. Panel ist teuer, jedes weitere günstig.
+        const COST_SOLAR_BASE = 3000;     // € einmalige Grundkosten (ab dem 1. Panel)
+        const COST_SOLAR_PANEL = 300;     // € pro Panel (0,4 kWp Modul + Montage)
         const COST_WIND_TURBINE = 4000;   // € pro Klein-Windrad
         const COST_BATTERY_KWH = 600;     // € pro kWh Speicherkapazität
 
@@ -361,16 +365,16 @@
         // Ausgewählte Tage (passend zur Mission):
         //   Sommer = 10.07.2019 (sonnig, kaum Wind)
         //   Herbst = 28.11.2019 (kräftiger Herbststurm)
-        //   Winter = 24.01.2019 (trüber Wintertag, wenig Sonne & Wind)
+        //   Winter = 03.12.2019 (echte Dunkelflaute: kaum Sonne UND kaum Wind)
         const SOLAR_KWH_PER_PANEL = {
             sommer: [0, 0, 0, 0, 0, 0, 0.009, 0.036, 0.1, 0.163, 0.216, 0.256, 0.277, 0.282, 0.272, 0.248, 0.209, 0.156, 0.094, 0.033, 0.008, 0, 0, 0],
             herbst: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.01, 0.031, 0.056, 0.08, 0.094, 0.064, 0.022, 0, 0, 0, 0, 0, 0, 0, 0],
-            winter: [0, 0, 0, 0, 0, 0, 0, 0, 0.007, 0.039, 0.069, 0.08, 0.081, 0.067, 0.05, 0.023, 0.001, 0, 0, 0, 0, 0, 0, 0],
+            winter: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.004, 0.014, 0.03, 0.044, 0.043, 0.035, 0.015, 0, 0, 0, 0, 0, 0, 0, 0],
         };
         const WIND_KWH_PER_TURBINE = {
             sommer: [0.05, 0.042, 0.035, 0.028, 0.02, 0.013, 0.007, 0.002, 0.003, 0.007, 0.007, 0.007, 0.007, 0.008, 0.009, 0.009, 0.01, 0.01, 0.009, 0.007, 0.005, 0.007, 0.013, 0.02],
             herbst: [0.469, 0.461, 0.454, 0.438, 0.425, 0.41, 0.408, 0.389, 0.388, 0.392, 0.408, 0.451, 0.489, 0.501, 0.487, 0.468, 0.457, 0.455, 0.462, 0.453, 0.419, 0.385, 0.355, 0.333],
-            winter: [0.042, 0.038, 0.036, 0.039, 0.043, 0.042, 0.037, 0.031, 0.026, 0.023, 0.014, 0.009, 0.013, 0.019, 0.023, 0.024, 0.016, 0.012, 0.012, 0.012, 0.011, 0.01, 0.009, 0.011],
+            winter: [0.026, 0.023, 0.017, 0.01, 0.006, 0.009, 0.007, 0.006, 0.007, 0.008, 0.009, 0.008, 0.006, 0.002, 0.002, 0.003, 0.006, 0.009, 0.013, 0.017, 0.023, 0.029, 0.035, 0.049],
         };
 
         // --- 2. Chart.js Initialisierung ---
@@ -510,9 +514,14 @@
                      batteryEnd: batteryCharge };
         }
 
+        // --- Hilfsfunktion: Solarkosten (Fixkosten + Ausbau) ---
+        function solarCost(solarCount) {
+            return solarCount > 0 ? COST_SOLAR_BASE + solarCount * COST_SOLAR_PANEL : 0;
+        }
+
         // --- Hilfsfunktion: System-Investitionskosten ---
         function systemCost(solarCount, windCount, batteryCap) {
-            return solarCount * COST_SOLAR_PANEL
+            return solarCost(solarCount)
                  + windCount * COST_WIND_TURBINE
                  + batteryCap * COST_BATTERY_KWH;
         }
@@ -552,6 +561,17 @@
                 `1 Panel liefert ${hintTag} ${solarDayPerPanel.toFixed(2)} kWh (reale Bensheim-Daten)`;
             document.getElementById('hint-wind').innerText =
                 `Liefert ${hintTag} ${windDayPerTurbine.toFixed(2)} kWh (reale Bensheim-Daten)`;
+
+            // Solar-Kostenhinweis: zeigt den Skaleneffekt (effektiver Preis pro Panel sinkt)
+            const solarTotalCost = solarCost(solarCount);
+            if (solarCount === 0) {
+                document.getElementById('hint-solar-cost').innerText =
+                    "Kosten: – (3.000 € Grundkosten fallen nur einmal an!)";
+            } else {
+                const effPerPanel = Math.round(solarTotalCost / solarCount);
+                document.getElementById('hint-solar-cost').innerText =
+                    `Kosten: ${solarTotalCost.toLocaleString('de-DE')} € = 3.000 € + ${solarCount}×300 € → effektiv ${effPerPanel.toLocaleString('de-DE')} €/Panel`;
+            }
 
             // Investitionskosten
             let totalCosts = systemCost(solarCount, windCount, batteryCap);
