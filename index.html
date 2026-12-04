@@ -104,21 +104,36 @@
                         </div>
                     </div>
 
-                    <!-- Zusätzliche Umweltkennzahlen -->
-                    <div class="grid grid-cols-2 gap-3 text-xs bg-slate-900/30 p-3 rounded-xl border border-slate-700/30">
-                        <div class="flex items-center gap-2">
-                            <i class="fa-solid fa-leaf text-emerald-500 text-sm"></i>
-                            <div>
-                                <span class="text-slate-400 block">CO₂-Ersparnis:</span>
-                                <strong id="co2-saving" class="text-slate-200">0 kg/Jahr</strong>
+                    <!-- CO₂-Ersparnis: zwei Posten (Strom + Wärme) -->
+                    <div class="bg-slate-900/30 p-3 rounded-xl border border-slate-700/30 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider"><i class="fa-solid fa-leaf mr-1"></i>CO₂-Ersparnis</span>
+                            <strong id="co2-total" class="text-sm text-emerald-300">0 kg</strong>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 text-xs">
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-bolt text-amber-400 text-sm"></i>
+                                <div>
+                                    <span class="text-slate-400 block text-[10px]">Strom (weniger Netzbezug)</span>
+                                    <strong id="co2-strom" class="text-slate-200">0 kg</strong>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-fire text-orange-400 text-sm"></i>
+                                <div>
+                                    <span class="text-slate-400 block text-[10px]">Wärme (statt Gasheizung)</span>
+                                    <strong id="co2-waerme" class="text-slate-200">– kg</strong>
+                                </div>
                             </div>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <i class="fa-solid fa-bolt-lightning text-amber-500 text-sm"></i>
-                            <div>
-                                <span class="text-slate-400 block">Ungenutzter Strom:</span>
-                                <strong id="waste-energy" class="text-slate-200">0 kWh</strong>
-                            </div>
+                    </div>
+
+                    <!-- Ungenutzter Strom -->
+                    <div class="flex items-center gap-2 text-xs bg-slate-900/30 p-3 rounded-xl border border-slate-700/30">
+                        <i class="fa-solid fa-bolt-lightning text-amber-500 text-sm"></i>
+                        <div>
+                            <span class="text-slate-400 block">Ungenutzter Strom:</span>
+                            <strong id="waste-energy" class="text-slate-200">0 kWh</strong>
                         </div>
                     </div>
 
@@ -350,6 +365,12 @@
         const STROMPREIS = 0.40;          // € pro kWh Netzbezug (DE 2025 ~40 ct)
         const EINSPEISUNG = 0.08;         // € pro kWh Einspeisung (EEG ~8 ct)
         const BETRACHTUNG_JAHRE = 20;     // Betrachtungszeitraum
+
+        // --- CO₂-Parameter ---
+        const CO2_STROMMIX = 0.363;       // kg CO₂ pro kWh Netzstrom (UBA 2024)
+        const CO2_GAS = 0.201;            // kg CO₂ pro kWh Wärme aus Erdgas
+        const WP_JAZ = 3.0;               // Jahresarbeitszahl der Wärmepumpe
+                                          // (1 kWh Strom -> 3 kWh Wärme)
 
         // Wärmepumpen-Last (kWh/Stunde), ECHTE Messdaten (WPuQ, 33 Haushalte)
         // vom jeweiligen Missions-Tag: Sommer 10.07. | Herbst 28.11. | Winter 03.12.2019
@@ -642,6 +663,13 @@
             let autarkyQuote = day.autarky;
             let totalWastedEnergy = day.totalWasted;
 
+            // --- CO₂-Ersparnis (zwei Posten: Strom + Wärme) ---
+            // Strom: selbst gedeckter Verbrauch spart Netzstrom (363 g/kWh).
+            // Wärme: Wärmepumpe (JAZ 3) ersetzt Gasheizung -> vermeidet Gas-CO₂.
+            let co2Strom = 0;    // kg
+            let co2Waerme = 0;   // kg
+            let co2Unit = isYearMode ? 'Jahr' : 'Tag';
+
             // --- Jahres-Ökonomie (nur Mission 4) ---
             // Volle 365-Tage-Simulation mit echten Stunden-Wetterdaten (8760 h).
             let yearAutarky = autarkyQuote;
@@ -689,6 +717,13 @@
                 let yearFeedIn = year.feedIn;
                 yearAutarky = year.consumption > 0 ? Math.round((year.covered / year.consumption) * 100) : 0;
 
+                // CO₂: Strom = selbst gedeckt × Netzfaktor; Wärme = WP-Strom × JAZ × Gasfaktor
+                co2Strom = year.covered * CO2_STROMMIX;
+                if (withHeatPump) {
+                    let hpElec = HEATPUMP_YEAR.reduce((a, b) => a + b, 0);
+                    co2Waerme = hpElec * WP_JAZ * CO2_GAS;
+                }
+
                 let annualGridCost = yearGridBuy * STROMPREIS;
                 let annualFeedInc = yearFeedIn * EINSPEISUNG;
                 let annualNet = annualGridCost - annualFeedInc;
@@ -709,12 +744,24 @@
                 document.getElementById('eco-feedin').innerText = `${Math.round(yearFeedIn).toLocaleString('de-DE')} kWh`;
             }
 
-            let co2Saved = (day.totalCovered * 0.45 * 365).toFixed(0); // 0.45 kg CO2 pro autarker kWh (dt. Strommix)
+            // In den Tutorials (1 Tag): CO₂ pro TAG aus dem Anzeige-Tag berechnen
+            if (!isYearMode) {
+                co2Strom = day.totalCovered * CO2_STROMMIX;
+                if (withHeatPump) {
+                    let hpElecDay = HEATPUMP_BY_SCENARIO[displayScenario].reduce((a, b) => a + b, 0);
+                    co2Waerme = hpElecDay * WP_JAZ * CO2_GAS;
+                }
+            }
+            let co2Total = co2Strom + co2Waerme;
 
             // Dashboard & Gamification updaten
             document.getElementById('score-autarky').innerText = `${yearAutarky}%`;
             document.getElementById('progress-autarky').style.width = `${yearAutarky}%`;
-            document.getElementById('co2-saving').innerText = `${co2Saved} kg / Jahr`;
+            document.getElementById('co2-total').innerText = `${Math.round(co2Total).toLocaleString('de-DE')} kg/${co2Unit}`;
+            document.getElementById('co2-strom').innerText = `${Math.round(co2Strom).toLocaleString('de-DE')} kg/${co2Unit}`;
+            document.getElementById('co2-waerme').innerText = withHeatPump
+                ? `${Math.round(co2Waerme).toLocaleString('de-DE')} kg/${co2Unit}`
+                : '– (keine WP)';
             document.getElementById('waste-energy').innerText = `${totalWastedEnergy.toFixed(1)} kWh`;
 
             // Visualisierung im Live-Energiefluss Diagramm (für Echtzeit-Stunde 12:00 Mittag als Demonstration)
