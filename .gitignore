@@ -5,6 +5,10 @@ ninja_token.txt
 ninja_data.json
 ninja_candidates.json
 
+# Large WPuQ HDF5 downloads - do NOT commit (regenerable from Zenodo)
+*.hdf5
+*.h5
+
 # Python
 __pycache__/
 *.pyc
