@@ -398,7 +398,8 @@
                             borderWidth: 2,
                             pointRadius: 0,
                             fill: true,
-                            tension: 0.3
+                            tension: 0.3,
+                            yAxisID: 'y_battery'
                         }
                     ]
                 },
@@ -411,14 +412,20 @@
                             display: true,
                             position: 'left',
                             min: 0,
-                            max: 10,
+                            max: 8,
                             grid: { color: '#334155' },
-                            ticks: {
-                                color: '#94a3b8',
-                                // Linke Achse = Leistung in kW; rechte Ablesung = Akku in %
-                                callback: v => v + ' kW'
-                            },
-                            title: { display: true, text: 'Leistung (kW)  ·  Akku: 10 kW = 100%', color: '#94a3b8', font: { size: 10 } }
+                            ticks: { color: '#94a3b8', callback: v => v + ' kW' },
+                            title: { display: true, text: 'Leistung (kW)', color: '#94a3b8', font: { size: 10 } }
+                        },
+                        y_battery: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            min: 0,
+                            max: 100,
+                            grid: { drawOnChartArea: false },
+                            ticks: { color: '#94a3b8', callback: v => v + ' %' },
+                            title: { display: true, text: 'Akku-Ladung (%)', color: '#94a3b8', font: { size: 10 } }
                         },
                         x: {
                             grid: { color: '#334155' },
@@ -429,11 +436,9 @@
                         legend: { display: false },
                         tooltip: {
                             callbacks: {
-                                // Akku-Linie als % anzeigen (Wert ist auf 10-kW-Skala abgebildet),
-                                // Verbrauch/Erzeugung als kW.
                                 label: function(ctx) {
                                     if (ctx.datasetIndex === 2) {
-                                        return `Akku: ${Math.round(ctx.parsed.y / 10 * 100)} %`;
+                                        return `Akku: ${Math.round(ctx.parsed.y)} %`;
                                     }
                                     return `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} kW`;
                                 }
@@ -764,11 +769,11 @@
                 // Tutorials: 24-Stunden-Tagesdiagramm aktualisieren
                 chartInstance.data.datasets[0].data = [...consProfile];      // Verbrauch (kW)
                 chartInstance.data.datasets[1].data = generationProfile;     // Erzeugung (kW)
-                // Akkuladung als Prozent, skaliert auf die 10-kW-Achse (100% = 10 kW Höhe)
+                // Akkuladung in Prozent auf der rechten Achse (0-100 %)
                 chartInstance.data.datasets[2].data = batteryCap > 0
-                    ? batteryStateProfile.map(c => (c / batteryCap) * 10)
+                    ? batteryStateProfile.map(c => (c / batteryCap) * 100)
                     : Array(24).fill(0);
-                chartInstance.options.scales.y.max = 10;   // feste Leistungsachse
+                chartInstance.options.scales.y.max = 8;    // feste Leistungsachse (kW)
                 chartInstance.update();
             }
         }
