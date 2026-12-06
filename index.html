@@ -172,7 +172,7 @@
                                 <div class="flex gap-4 text-xs text-slate-400">
                                     <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 bg-rose-500 rounded-sm"></span>Verbrauch</span>
                                     <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 bg-emerald-500 rounded-sm"></span>Erzeugung</span>
-                                    <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 bg-indigo-500 rounded-sm"></span>Speicherstand</span>
+                                    <span class="flex items-center gap-1.5"><span class="w-3 h-1.5 bg-indigo-500 rounded-sm"></span>Akku-Ladung (%)</span>
                                 </div>
                             </div>
                             <div class="relative w-full h-[280px] md:h-[320px]">
@@ -391,15 +391,14 @@
                             tension: 0.3
                         },
                         {
-                            label: 'Speicherladung (kWh)',
+                            label: 'Speicherladung (%)',
                             data: Array(24).fill(0),
                             borderColor: '#6366f1',
                             backgroundColor: 'rgba(99, 102, 241, 0.05)',
                             borderWidth: 2,
                             pointRadius: 0,
                             fill: true,
-                            tension: 0.3,
-                            yAxisID: 'y_battery'
+                            tension: 0.3
                         }
                     ]
                 },
@@ -412,20 +411,14 @@
                             display: true,
                             position: 'left',
                             min: 0,
-                            max: 6,
+                            max: 10,
                             grid: { color: '#334155' },
-                            ticks: { color: '#94a3b8' },
-                            title: { display: true, text: 'Leistung (kW)', color: '#94a3b8', font: { size: 10 } }
-                        },
-                        y_battery: {
-                            type: 'linear',
-                            display: true,
-                            position: 'right',
-                            min: 0,
-                            max: 15,
-                            grid: { drawOnChartArea: false },
-                            ticks: { color: '#94a3b8' },
-                            title: { display: true, text: 'Speicherinhalt (kWh)', color: '#94a3b8', font: { size: 10 } }
+                            ticks: {
+                                color: '#94a3b8',
+                                // Linke Achse = Leistung in kW; rechte Ablesung = Akku in %
+                                callback: v => v + ' kW'
+                            },
+                            title: { display: true, text: 'Leistung (kW)  ·  Akku: 10 kW = 100%', color: '#94a3b8', font: { size: 10 } }
                         },
                         x: {
                             grid: { color: '#334155' },
@@ -433,7 +426,19 @@
                         }
                     },
                     plugins: {
-                        legend: { display: false }
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                // Akku-Linie als % anzeigen (Wert ist auf 10-kW-Skala abgebildet),
+                                // Verbrauch/Erzeugung als kW.
+                                label: function(ctx) {
+                                    if (ctx.datasetIndex === 2) {
+                                        return `Akku: ${Math.round(ctx.parsed.y / 10 * 100)} %`;
+                                    }
+                                    return `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} kW`;
+                                }
+                            }
+                        }
                     }
                 }
             });
@@ -757,12 +762,13 @@
                 monthChart.update();
             } else {
                 // Tutorials: 24-Stunden-Tagesdiagramm aktualisieren
-                chartInstance.data.datasets[0].data = [...consProfile];      // Verbrauch (szenario-abhängig)
-                chartInstance.data.datasets[1].data = generationProfile;
-                chartInstance.data.datasets[2].data = batteryStateProfile;
-                // Achsen fest: links 15 kW, rechts 15 kWh -> keine verwirrenden Skalensprünge
-                chartInstance.options.scales.y.max = 15;
-                chartInstance.options.scales.y_battery.max = 15;
+                chartInstance.data.datasets[0].data = [...consProfile];      // Verbrauch (kW)
+                chartInstance.data.datasets[1].data = generationProfile;     // Erzeugung (kW)
+                // Akkuladung als Prozent, skaliert auf die 10-kW-Achse (100% = 10 kW Höhe)
+                chartInstance.data.datasets[2].data = batteryCap > 0
+                    ? batteryStateProfile.map(c => (c / batteryCap) * 10)
+                    : Array(24).fill(0);
+                chartInstance.options.scales.y.max = 10;   // feste Leistungsachse
                 chartInstance.update();
             }
         }
